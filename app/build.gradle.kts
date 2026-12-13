@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -25,14 +27,24 @@ android {
         jvmTarget = "17"
     }
     buildFeatures { compose = true; buildConfig = true }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging { resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/DEPENDENCIES", "/META-INF/INDEX.LIST") }
+
+    // Signing secrets live in keystore.properties (git-ignored) or environment variables.
+    val keystoreProps = Properties().apply {
+        val f = rootProject.file("keystore.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+    }
+    fun secret(key: String, env: String): String? = keystoreProps.getProperty(key) ?: System.getenv(env)
+    val releaseStoreFile = secret("storeFile", "SPENDIX_STORE_FILE")
 
     signingConfigs {
         create("release") {
-            storeFile = file("../spendix_keystore.jks")
-            storePassword = "spendix123"
-            keyAlias = "spendix"
-            keyPassword = "spendix123"
+            if (releaseStoreFile != null) {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = secret("storePassword", "SPENDIX_STORE_PASSWORD")
+                keyAlias = secret("keyAlias", "SPENDIX_KEY_ALIAS")
+                keyPassword = secret("keyPassword", "SPENDIX_KEY_PASSWORD")
+            }
         }
     }
 
@@ -40,12 +52,19 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("release")
+            if (releaseStoreFile != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("com.anthropic:anthropic-java:3.16.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.core:core-ktx:1.15.0")
