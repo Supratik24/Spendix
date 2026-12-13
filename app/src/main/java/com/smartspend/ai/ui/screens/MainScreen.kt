@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -21,8 +22,23 @@ fun MainScreen(
     viewModel: SpendViewModel,
     onRequestSmsPermission: () -> Unit,
     userName: String?,
-    onOpenAccount: () -> Unit
+    onOpenAccount: () -> Unit,
+    openAddRequest: Boolean = false,
+    onAddRequestHandled: () -> Unit = {}
 ) {
+    // Widget "+ Add" opens the Activity tab with the add dialog
+    androidx.compose.runtime.LaunchedEffect(openAddRequest) {
+        if (openAddRequest) viewModel.setTab(MainTab.TRANSACTIONS)
+    }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val hasSmsPerm = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (hasSmsPerm) {
+            viewModel.importSms(context)
+        }
+    }
+
     Scaffold(
         bottomBar = {
             NavigationBar(
@@ -41,6 +57,12 @@ fun MainScreen(
                     onClick = { viewModel.setTab(MainTab.ANALYTICS) }
                 )
                 NavigationBarItem(
+                    icon = { Icon(Icons.Rounded.Savings, contentDescription = "Plan") },
+                    label = { Text("Plan") },
+                    selected = state.currentTab == MainTab.PLAN,
+                    onClick = { viewModel.setTab(MainTab.PLAN) }
+                )
+                NavigationBarItem(
                     icon = { Icon(Icons.Rounded.People, contentDescription = "Splits") },
                     label = { Text("Splits") },
                     selected = state.currentTab == MainTab.SPLITS,
@@ -57,12 +79,21 @@ fun MainScreen(
                     onRequestSmsPermission = onRequestSmsPermission,
                     userName = userName,
                     onOpenAccount = onOpenAccount,
+                    openAddRequest = openAddRequest,
+                    onAddRequestHandled = onAddRequestHandled,
                     modifier = Modifier.padding(innerPadding)
                 )
             }
             MainTab.ANALYTICS -> {
                 AnalyticsScreen(
                     state = state,
+                    modifier = Modifier.padding(innerPadding)
+                )
+            }
+            MainTab.PLAN -> {
+                PlanScreen(
+                    state = state,
+                    viewModel = viewModel,
                     modifier = Modifier.padding(innerPadding)
                 )
             }

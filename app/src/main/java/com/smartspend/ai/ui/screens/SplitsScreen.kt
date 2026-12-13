@@ -37,11 +37,12 @@ fun SplitsScreen(
     
     // Calculate You Get (people owe you for your DEBITs) and You Pay (you owe people for their CREDITs, though not strictly handled yet)
     // Assuming for now, DEBIT splits mean friends owe you, CREDIT splits mean you owe friends.
-    val youGet = splitTxns.filter { it.type == com.smartspend.ai.data.TransactionType.DEBIT }
-        .sumOf { txn -> parseSplitInfo(txn.splitInfo).sumOf { it.amountPaise } }
-        
-    val youPay = splitTxns.filter { it.type == com.smartspend.ai.data.TransactionType.CREDIT }
-        .sumOf { txn -> parseSplitInfo(txn.splitInfo).sumOf { it.amountPaise } }
+    val balances = remember(state.transactions) { com.smartspend.ai.domain.SettleUp.balances(state.transactions) }
+    val youGet = balances.sumOf { it.owesYouPaise }
+    val youPay = balances.sumOf { it.youOwePaise }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var requestFor by remember { mutableStateOf<com.smartspend.ai.domain.PersonBalance?>(null) }
+    var settleFor by remember { mutableStateOf<com.smartspend.ai.domain.PersonBalance?>(null) }
 
     Scaffold(
         modifier = modifier
@@ -86,6 +87,34 @@ fun SplitsScreen(
                 }
             }
             
+            if (balances.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text("Settle up", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                balances.take(8).forEach { p ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) { Text(p.name.firstOrNull()?.uppercaseChar()?.toString() ?: "?", color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (p.netPaise >= 0) "owes you ₹${formatMoney(p.netPaise)}" else "you owe ₹${formatMoney(-p.netPaise)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (p.netPaise >= 0) Color(0xFF4CAF50) else Color(0xFFF44336)
+                            )
+                        }
+                        if (p.netPaise > 0) TextButton(onClick = { requestFor = p }) { Text("Request") }
+                        TextButton(onClick = { settleFor = p }) { Text("Settle") }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(24.dp))
             
             Text("Split Transactions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -139,13 +168,12 @@ fun SplitsScreen(
                                             Text(split.name.firstOrNull()?.uppercaseChar()?.toString() ?: "?", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                         }
                                         Spacer(Modifier.width(8.dp))
-                                        Text(split.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                        Text(split.name + if (split.settled) " · settled" else "", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                         Text(formatMoney(split.amountPaise), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = if (txn.type == com.smartspend.ai.data.TransactionType.DEBIT) Color(0xFF4CAF50) else Color(0xFFF44336))
                                         IconButton(
                                             onClick = {
                                                 val newSplits = splits.filter { it.name != split.name }
-                                                val encoded = newSplits.joinToString(",") { "${it.name}:${it.amountPaise}" }
-                                                viewModel.saveSplitInfo(txn.id, encoded.ifBlank { null })
+                                                viewModel.saveSplitInfo(txn.id, com.smartspend.ai.data.encodeSplitInfo(newSplits))
                                             },
                                             modifier = Modifier.size(32.dp)
                                         ) {
@@ -160,4 +188,55 @@ fun SplitsScreen(
             }
         }
     }
+
+    settleFor?.let { p ->
+        AlertDialog(
+            onDismissRequest = { settleFor = null },
+            title = { Text("Settle up with ${p.name}?") },
+            text = { Text("Marks all ${p.openItems} open split${if (p.openItems > 1) "s" else ""} with ${p.name} as settled.") },
+            confirmButton = { TextButton(onClick = { viewModel.settleAllWith(p.name); settleFor = null }) { Text("Settle") } },
+            dismissButton = { TextButton(onClick = { settleFor = null }) { Text("Cancel") } }
+        )
+    }
+    requestFor?.let { p ->
+        UpiRequestDialog(person = p, context = context, onDismiss = { requestFor = null })
+    }
+}
+
+/** Builds a "please pay me" message with a UPI link and opens the share sheet. */
+@Composable
+private fun UpiRequestDialog(person: com.smartspend.ai.domain.PersonBalance, context: android.content.Context, onDismiss: () -> Unit) {
+    val prefs = context.getSharedPreferences("spendix_prefs", android.content.Context.MODE_PRIVATE)
+    var upiId by remember { mutableStateOf(prefs.getString("my_upi_id", "") ?: "") }
+    val valid = upiId.trim().matches(Regex("[A-Za-z0-9._-]{2,}@[A-Za-z]{2,}"))
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Request ₹${formatMoney(person.netPaise)} from ${person.name}") },
+        text = {
+            Column {
+                Text("Your UPI ID goes into the payment link so ${person.name} can pay you in one tap.", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(upiId, { upiId = it }, label = { Text("Your UPI ID (e.g. name@okhdfc)") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid, onClick = {
+                prefs.edit().putString("my_upi_id", upiId.trim()).apply()
+                val myName = prefs.getString("user_name", null) ?: "Spendix user"
+                val amount = java.math.BigDecimal.valueOf(person.netPaise, 2).toPlainString()
+                val link = android.net.Uri.Builder().scheme("upi").authority("pay")
+                    .appendQueryParameter("pa", upiId.trim())
+                    .appendQueryParameter("pn", myName)
+                    .appendQueryParameter("am", amount)
+                    .appendQueryParameter("cu", "INR")
+                    .appendQueryParameter("tn", "Split settle-up")
+                    .build().toString()
+                val text = "Hi ${person.name}, settling our shared expenses: you owe me ₹${formatMoney(person.netPaise)}.\nPay with UPI: $link"
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+                context.startActivity(android.content.Intent.createChooser(send, "Send request"))
+                onDismiss()
+            }) { Text("Share") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }

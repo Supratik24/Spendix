@@ -114,12 +114,17 @@ fun TransactionRow(
                 }
             }
 
-            Text(
-                text = (if (isCredit) "+" else "−") + formatMoney(transaction.amountPaise),
-                fontWeight = FontWeight.Bold,
-                color = if (isCredit) IncomeGreen else MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodyLarge
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = (if (isCredit) "+" else "−") + formatMoney(transaction.amountPaise),
+                    fontWeight = FontWeight.Bold,
+                    color = if (isCredit) IncomeGreen else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                formatOriginalAmount(transaction)?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }

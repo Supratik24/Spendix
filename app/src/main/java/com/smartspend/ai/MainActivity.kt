@@ -31,12 +31,49 @@ import android.app.NotificationChannel
 import androidx.core.app.NotificationCompat
 import android.os.Build
 
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
+
+    // App lock state
+    private var isLocked by androidx.compose.runtime.mutableStateOf(false)
+    private var lockMessage by androidx.compose.runtime.mutableStateOf<String?>(null)
+    private var backgroundedAt = 0L
+    /** Set when launched from the home-screen widget's "+ Add" button. */
+    private var openAddRequest by androidx.compose.runtime.mutableStateOf(false)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_ADD, false)) openAddRequest = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) backgroundedAt = System.currentTimeMillis()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (com.smartspend.ai.security.AppLock.isEnabled(this) && backgroundedAt > 0 &&
+            System.currentTimeMillis() - backgroundedAt > com.smartspend.ai.security.AppLock.RELOCK_AFTER_MS
+        ) isLocked = true
+    }
+
+    private fun unlock() {
+        com.smartspend.ai.security.AppLock.authenticate(
+            this,
+            onSuccess = { isLocked = false; lockMessage = null },
+            onFail = { lockMessage = it }
+        )
+    }
+
+    companion object {
+        const val EXTRA_OPEN_ADD = "open_add"
+    }
+
 
     private val viewModel: SpendViewModel by viewModels {
-        val database = SmartSpendDatabase.get(applicationContext)
-        val repository = TransactionRepository(database.transactions())
-        com.smartspend.ai.ui.viewmodel.SpendViewModel.factory(repository, getSharedPreferences("spendix_prefs", android.content.Context.MODE_PRIVATE))
+        val repository = TransactionRepository.from(applicationContext)
+        com.smartspend.ai.ui.viewmodel.SpendViewModel.factory(repository, getSharedPreferences("spendix_prefs", android.content.Context.MODE_PRIVATE), applicationContext)
     }
 
     private val requestPermissionLauncher = registerForActivityResult(
@@ -60,6 +97,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         requestNotificationPermission()
         enableEdgeToEdge()
+        isLocked = savedInstanceState?.getBoolean("locked") ?: com.smartspend.ai.security.AppLock.isEnabled(this)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_ADD, false) == true) openAddRequest = true
+        com.smartspend.ai.work.DailyReminderWorker.schedule(this)
         
         val weeklyWorkRequest = PeriodicWorkRequestBuilder<WeeklySummaryWorker>(7, TimeUnit.DAYS).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
@@ -82,7 +122,9 @@ class MainActivity : ComponentActivity() {
             var userName by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(prefs.getString("user_name", null)) }
 
             SmartSpendTheme(darkTheme = darkTheme) {
-                if (showSplash) {
+                if (isLocked && !showSplash) {
+                    com.smartspend.ai.security.LockScreen(onUnlockRequest = ::unlock, message = lockMessage)
+                } else if (showSplash) {
                     com.smartspend.ai.ui.screens.SplashScreen(
                         onSplashFinished = { showSplash = false }
                     )
@@ -155,11 +197,18 @@ class MainActivity : ComponentActivity() {
                         viewModel = viewModel,
                         onRequestSmsPermission = ::requestSmsAccess,
                         userName = userName,
-                        onOpenAccount = { showAccountScreen = true }
+                        onOpenAccount = { showAccountScreen = true },
+                        openAddRequest = openAddRequest,
+                        onAddRequestHandled = { openAddRequest = false }
                     )
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("locked", isLocked)
     }
 
     private fun requestSmsAccess() {

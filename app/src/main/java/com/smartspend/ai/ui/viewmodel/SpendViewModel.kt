@@ -6,7 +6,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.smartspend.ai.data.*
+import com.smartspend.ai.sms.CardBillParser
 import com.smartspend.ai.sms.FinancialSmsParser
+import com.smartspend.ai.work.Alerts
 import com.smartspend.ai.ui.model.ImportStatus
 import com.smartspend.ai.ui.model.SpendUiState
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +19,11 @@ import java.time.YearMonth
 
 import android.content.SharedPreferences
 
-class SpendViewModel(private val repository: TransactionRepository, private val prefs: SharedPreferences) : ViewModel() {
+class SpendViewModel(
+    private val repository: TransactionRepository,
+    private val prefs: SharedPreferences,
+    private val appContext: Context
+) : ViewModel() {
 
     private val _selectedMonth = MutableStateFlow<YearMonth?>(YearMonth.now())
     private val _searchQuery = MutableStateFlow("")
@@ -39,13 +45,17 @@ class SpendViewModel(private val repository: TransactionRepository, private val 
     private val _currentTab = MutableStateFlow(com.smartspend.ai.ui.model.MainTab.TRANSACTIONS)
     private val _navState = combine(_selectedTransaction, _currentTab) { txn, tab -> Pair(txn, tab) }
 
+    private val _planning = combine(repository.budgets, repository.goals, repository.cardBills) { b, g, c -> Triple(b, g, c) }
+
     val uiState: StateFlow<SpendUiState> = combine(
-        repository.transactions,
+        combine(repository.transactions, _planning) { t, p -> t to p },
         _filterFlow,
         _importStatus,
         _isDarkMode,
         _navState
-    ) { txns, filters, status, isDark, nav ->
+    ) { txnsAndPlanning, filters, status, isDark, nav ->
+        val txns = txnsAndPlanning.first
+        val planning = txnsAndPlanning.second
         val selectedTxn = nav.first
         val tab = nav.second
         val refreshedSelected = if (selectedTxn != null) {
@@ -60,7 +70,10 @@ class SpendViewModel(private val repository: TransactionRepository, private val 
             importStatus = status,
             isDarkMode = isDark,
             selectedTransaction = refreshedSelected,
-            currentTab = tab
+            currentTab = tab,
+            budgets = planning.first,
+            goals = planning.second,
+            cardBills = planning.third
         )
     }.stateIn(
         scope = viewModelScope,
@@ -172,6 +185,7 @@ class SpendViewModel(private val repository: TransactionRepository, private val 
                     }
                 }
 
+                val rules = repository.planning.getRules().associateBy { it.merchantKey }
                 var imported = 0
                 val projection = arrayOf("address", "body", "date", "date_sent")
                 context.contentResolver.query(
@@ -191,7 +205,15 @@ class SpendViewModel(private val repository: TransactionRepository, private val 
                         val sent    = cursor.getLong(dateSentIdx)
                         val ts      = if (date > 0) date else if (sent > 0) sent else System.currentTimeMillis()
 
-                        val txn = FinancialSmsParser.parse(address, body, ts) ?: continue
+                        val bill = CardBillParser.parse(address, body, ts)
+                        if (bill != null) {
+                            repository.planning.insertCardBill(bill)
+                            continue
+                        }
+                        val parsed = FinancialSmsParser.parse(address, body, ts) ?: continue
+                        val txn = rules[merchantKey(parsed.merchant)]?.let {
+                            parsed.copy(category = it.category, customCategory = it.customCategory)
+                        } ?: parsed
 
                         // ── DEDUP CHECK 1: UPI Ref / UTR (strongest) ─────────
                         if (txn.refId != null &&
@@ -240,6 +262,8 @@ class SpendViewModel(private val repository: TransactionRepository, private val 
                     }
                 }
                 _importStatus.value = ImportStatus.Complete(imported)
+                Alerts.onTransactionsChanged(appContext)
+                Alerts.checkBills(appContext)
             } catch (_: SecurityException) {
                 _importStatus.value = ImportStatus.Failed("SMS permission is needed.")
             } catch (_: Exception) {
@@ -252,9 +276,26 @@ class SpendViewModel(private val repository: TransactionRepository, private val 
         _importStatus.value = ImportStatus.Failed("SMS permission was not granted. You can enable it later in Settings.")
     }
 
-    fun addManual(amount: String, type: TransactionType, category: Category, merchant: String, customCategory: String? = null) {
-        val paise = amount.trim().replace(",", "").toBigDecimalOrNull()?.movePointRight(2)?.toLong() ?: return
-        if (paise <= 0) return
+    /**
+     * Adds a manual transaction. [amount] is in [currency]; for a foreign currency,
+     * [inrPerUnit] converts it to rupees and the original amount is kept for display.
+     */
+    fun addManual(
+        amount: String,
+        type: TransactionType,
+        category: Category,
+        merchant: String,
+        customCategory: String? = null,
+        currency: String = "INR",
+        inrPerUnit: String? = null,
+        occurredAt: Long = System.currentTimeMillis()
+    ) {
+        val original = amount.trim().replace(",", "").toBigDecimalOrNull() ?: return
+        if (original.signum() <= 0) return
+        val isForeign = currency != "INR"
+        val rate = if (isForeign) inrPerUnit?.trim()?.toBigDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return else java.math.BigDecimal.ONE
+        val paise = original.multiply(rate).movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).toLong()
+        if (isForeign) prefs.edit().putString("fx_rate_$currency", rate.toPlainString()).apply()
         viewModelScope.launch(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             repository.save(
@@ -262,18 +303,32 @@ class SpendViewModel(private val repository: TransactionRepository, private val 
                     amountPaise = paise,
                     type = type,
                     category = category,
+                    customCategory = customCategory,
                     merchant = merchant.ifBlank { null },
-                    occurredAt = now,
+                    occurredAt = occurredAt,
                     source = TransactionSource.MANUAL,
                     sender = null,
-                    fingerprint = hash("manual|$now|$paise|$merchant|$category")
+                    fingerprint = hash("manual|$now|$paise|$merchant|$category"),
+                    originalCurrency = if (isForeign) currency else null,
+                    originalAmountMinor = if (isForeign) original.movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).toLong() else null
                 )
             )
+            Alerts.onTransactionsChanged(appContext)
         }
     }
 
-    fun changeCategory(id: Long, category: Category, customCategory: String? = null) = viewModelScope.launch(Dispatchers.IO) {
-        repository.updateCategory(id, category, customCategory)
+    fun lastFxRate(currency: String): String? = prefs.getString("fx_rate_$currency", null)
+
+    fun changeCategory(id: Long, category: Category, customCategory: String? = null, newType: com.smartspend.ai.data.TransactionType? = null) = viewModelScope.launch(Dispatchers.IO) {
+        if (newType != null) {
+            repository.updateCategory(id, category, customCategory, newType)
+        } else {
+            val fallbackType = if (category == Category.INCOME || category == Category.REFUND) com.smartspend.ai.data.TransactionType.CREDIT else com.smartspend.ai.data.TransactionType.DEBIT
+            repository.updateCategory(id, category, customCategory, fallbackType)
+        }
+        // Merchant learning: future SMS from this merchant get the same category
+        repository.getById(id)?.let { repository.learnMerchantRule(it.merchant, category, customCategory) }
+        Alerts.onTransactionsChanged(appContext)
     }
 
     fun saveNotes(id: Long, notes: String?) = viewModelScope.launch(Dispatchers.IO) {
@@ -289,8 +344,51 @@ class SpendViewModel(private val repository: TransactionRepository, private val 
         repository.updateSplitInfo(id, splitInfo)
     }
 
+    // ─── Budgets / goals / bills ──────────────────────────────────────────────
+    fun setBudget(category: Category, amountRupees: String) = viewModelScope.launch(Dispatchers.IO) {
+        val paise = amountRupees.trim().replace(",", "").toBigDecimalOrNull()?.movePointRight(2)?.toLong() ?: return@launch
+        if (paise <= 0) repository.planning.deleteBudget(category)
+        else repository.planning.upsertBudget(Budget(category, paise))
+        Alerts.checkBudgets(appContext)
+    }
+    fun removeBudget(category: Category) = viewModelScope.launch(Dispatchers.IO) { repository.planning.deleteBudget(category) }
+
+    fun saveGoal(goal: Goal) = viewModelScope.launch(Dispatchers.IO) { repository.planning.upsertGoal(goal) }
+    fun addToGoal(goal: Goal, amountRupees: String) = viewModelScope.launch(Dispatchers.IO) {
+        val paise = amountRupees.trim().replace(",", "").toBigDecimalOrNull()?.movePointRight(2)?.toLong() ?: return@launch
+        repository.planning.upsertGoal(goal.copy(savedPaise = (goal.savedPaise + paise).coerceAtLeast(0)))
+    }
+    fun deleteGoal(id: Long) = viewModelScope.launch(Dispatchers.IO) { repository.planning.deleteGoal(id) }
+
+    fun setCardBillPaid(id: Long, paid: Boolean) = viewModelScope.launch(Dispatchers.IO) { repository.planning.setCardBillPaid(id, paid) }
+    fun deleteCardBill(id: Long) = viewModelScope.launch(Dispatchers.IO) { repository.planning.deleteCardBill(id) }
+
+    // ─── Settle up ────────────────────────────────────────────────────────────
+    fun setSplitSettled(txn: Transaction, name: String, settled: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        val updated = parseSplitInfo(txn.splitInfo).map { if (it.name == name) it.copy(settled = settled) else it }
+        repository.updateSplitInfo(txn.id, encodeSplitInfo(updated))
+    }
+    fun settleAllWith(name: String) = viewModelScope.launch(Dispatchers.IO) {
+        repository.getAll().filter { t -> parseSplitInfo(t.splitInfo).any { it.name == name && !it.settled } }.forEach { t ->
+            val updated = parseSplitInfo(t.splitInfo).map { if (it.name == name) it.copy(settled = true) else it }
+            repository.updateSplitInfo(t.id, encodeSplitInfo(updated))
+        }
+    }
+
+    // ─── Receipts ─────────────────────────────────────────────────────────────
+    fun attachReceipt(id: Long, source: android.net.Uri) = viewModelScope.launch(Dispatchers.IO) {
+        val name = com.smartspend.ai.utils.ReceiptStore.save(appContext, id, source) ?: return@launch
+        repository.updateReceipt(id, name)
+    }
+    fun removeReceipt(txn: Transaction) = viewModelScope.launch(Dispatchers.IO) {
+        com.smartspend.ai.utils.ReceiptStore.delete(appContext, txn.receiptPath)
+        repository.updateReceipt(txn.id, null)
+    }
+
     fun delete(id: Long) = viewModelScope.launch(Dispatchers.IO) {
+        repository.getById(id)?.receiptPath?.let { com.smartspend.ai.utils.ReceiptStore.delete(appContext, it) }
         repository.delete(id)
+        Alerts.onTransactionsChanged(appContext)
         if (_selectedTransaction.value?.id == id) {
             _selectedTransaction.value = null
         }
@@ -308,9 +406,9 @@ class SpendViewModel(private val repository: TransactionRepository, private val 
     )
 
     companion object {
-        fun factory(repository: TransactionRepository, prefs: SharedPreferences) = object : ViewModelProvider.Factory {
+        fun factory(repository: TransactionRepository, prefs: SharedPreferences, appContext: Context) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = SpendViewModel(repository, prefs) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = SpendViewModel(repository, prefs, appContext.applicationContext) as T
         }
     }
 }

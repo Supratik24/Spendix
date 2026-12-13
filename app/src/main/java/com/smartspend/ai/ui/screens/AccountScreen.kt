@@ -21,6 +21,13 @@ import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.AutoAwesome
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -51,6 +58,45 @@ fun AccountScreen(
     var showExportDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showAboutScreen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefs = remember { context.getSharedPreferences("spendix_prefs", android.content.Context.MODE_PRIVATE) }
+    var appLockEnabled by remember { mutableStateOf(com.smartspend.ai.security.AppLock.isEnabled(context)) }
+    var budgetAlertsEnabled by remember { mutableStateOf(prefs.getBoolean("enable_budget_alerts", true)) }
+    var billRemindersEnabled by remember { mutableStateOf(prefs.getBoolean("enable_bill_reminders", true)) }
+    var showAiDialog by remember { mutableStateOf(false) }
+    var aiEnabled by remember { mutableStateOf(com.smartspend.ai.ai.SpendixAi.isEnabled(context)) }
+    var pendingRestore by remember { mutableStateOf<android.net.Uri?>(null) }
+    var busyMessage by remember { mutableStateOf<String?>(null) }
+
+    fun toast(msg: String) = android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+
+    val backupLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) scope.launch {
+            busyMessage = "Creating backup…"
+            val result = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.smartspend.ai.utils.BackupManager.export(context, uri) } }
+            busyMessage = null
+            toast(result.fold({ "Backup saved ($it transactions)" }, { "Backup failed: ${it.message}" }))
+        }
+    }
+    val restoreLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri -> pendingRestore = uri }
+
+    fun toggleAppLock() {
+        val activity = context as? androidx.fragment.app.FragmentActivity ?: return
+        if (!appLockEnabled) {
+            val reason = com.smartspend.ai.security.AppLock.unavailableReason(context)
+            if (reason != null) { toast(reason); return }
+        }
+        // Confirm with the lock itself before switching it on or off
+        com.smartspend.ai.security.AppLock.authenticate(activity, title = if (appLockEnabled) "Turn off app lock" else "Turn on app lock", onSuccess = {
+            appLockEnabled = !appLockEnabled
+            com.smartspend.ai.security.AppLock.setEnabled(context, appLockEnabled)
+        })
+    }
+
     var notificationsEnabled by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(
             context.getSharedPreferences("spendix_prefs", android.content.Context.MODE_PRIVATE)
@@ -108,6 +154,73 @@ fun AccountScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showEditNameDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    pendingRestore?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("Restore backup?") },
+            text = { Text("Transactions, budgets, goals and settings from the backup are added to what's already here. Transactions you already have are skipped, nothing is deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestore = null
+                    scope.launch {
+                        busyMessage = "Restoring…"
+                        val result = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.smartspend.ai.utils.BackupManager.restore(context, uri) } }
+                        busyMessage = null
+                        toast(result.fold(
+                            { "Restored ${it.transactionsAdded} transactions (${it.transactionsSkipped} already here), ${it.budgets} budgets, ${it.goals} goals" },
+                            { "Restore failed: ${it.message}" }
+                        ))
+                    }
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Cancel") } }
+        )
+    }
+    busyMessage?.let { msg ->
+        AlertDialog(onDismissRequest = {}, confirmButton = {}, text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp)); Spacer(Modifier.width(16.dp)); Text(msg)
+            }
+        })
+    }
+    if (showAiDialog) {
+        var key by remember { mutableStateOf(com.smartspend.ai.ai.SpendixAi.apiKey(context) ?: "") }
+        AlertDialog(
+            onDismissRequest = { showAiDialog = false },
+            title = { Text("AI assistant (Claude)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Optional. Paste a Claude API key from console.anthropic.com to get real AI answers in Analytics. " +
+                            "Only summary numbers (monthly totals, category totals, budgets, subscriptions) are sent, never your SMS, account numbers or notes. " +
+                            "Usage is billed to your API key.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = key, onValueChange = { key = it }, singleLine = true, label = { Text("API key") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    com.smartspend.ai.ai.SpendixAi.setApiKey(context, key)
+                    aiEnabled = com.smartspend.ai.ai.SpendixAi.isEnabled(context)
+                    showAiDialog = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                Row {
+                    if (aiEnabled) TextButton(onClick = {
+                        com.smartspend.ai.ai.SpendixAi.setApiKey(context, null); aiEnabled = false; showAiDialog = false
+                    }) { Text("Turn off", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { showAiDialog = false }) { Text("Cancel") }
+                }
             }
         )
     }
@@ -285,6 +398,70 @@ fun AccountScreen(
                     )
                 }
             }
+
+            // Budget & bill alerts
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            ) {
+                Column {
+                    AccountMenuRow(
+                        icon = Icons.Rounded.Savings, iconTint = MaterialTheme.colorScheme.primary, text = "Budget alerts (80% / 100%)",
+                        trailing = { Switch(checked = budgetAlertsEnabled, onCheckedChange = { budgetAlertsEnabled = it; prefs.edit().putBoolean("enable_budget_alerts", it).apply() }) },
+                        onClick = { budgetAlertsEnabled = !budgetAlertsEnabled; prefs.edit().putBoolean("enable_budget_alerts", budgetAlertsEnabled).apply() }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+                    AccountMenuRow(
+                        icon = Icons.Rounded.EventNote, iconTint = MaterialTheme.colorScheme.primary, text = "Bill & subscription reminders",
+                        trailing = { Switch(checked = billRemindersEnabled, onCheckedChange = { billRemindersEnabled = it; prefs.edit().putBoolean("enable_bill_reminders", it).apply() }) },
+                        onClick = { billRemindersEnabled = !billRemindersEnabled; prefs.edit().putBoolean("enable_bill_reminders", billRemindersEnabled).apply() }
+                    )
+                }
+            }
+
+            // Security & data
+            Text(
+                text = "Security & data",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 8.dp)
+            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            ) {
+                Column {
+                    AccountMenuRow(
+                        icon = Icons.Rounded.Fingerprint, iconTint = MaterialTheme.colorScheme.primary, text = "App lock (fingerprint / PIN)",
+                        trailing = { Switch(checked = appLockEnabled, onCheckedChange = { toggleAppLock() }) },
+                        onClick = { toggleAppLock() }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+                    AccountMenuRow(
+                        icon = Icons.Rounded.CloudUpload, iconTint = MaterialTheme.colorScheme.primary, text = "Back up data",
+                        onClick = { backupLauncher.launch("spendix-backup-${java.time.LocalDate.now()}.json") }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+                    AccountMenuRow(
+                        icon = Icons.Rounded.CloudDownload, iconTint = MaterialTheme.colorScheme.primary, text = "Restore from backup",
+                        onClick = { restoreLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+                    AccountMenuRow(
+                        icon = Icons.Rounded.AutoAwesome, iconTint = MaterialTheme.colorScheme.primary,
+                        text = if (aiEnabled) "AI assistant: Claude (on)" else "AI assistant: set up Claude",
+                        onClick = { showAiDialog = true }
+                    )
+                }
+            }
+            Text(
+                "Tip: when saving a backup, pick Google Drive in the file picker to keep it safe off your phone.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
 
             // 4. General Section
             Text(

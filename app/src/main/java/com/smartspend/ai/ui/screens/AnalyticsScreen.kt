@@ -39,6 +39,7 @@ import com.smartspend.ai.ui.model.SpendUiState
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 data class BudgetRecommendation(val icon: String, val title: String, val description: String, val color: Color)
 
@@ -80,6 +81,9 @@ fun AnalyticsScreen(state: SpendUiState, modifier: Modifier = Modifier) {
     }
     val avgDailySpend = if (daysPassed > 0) totalSpent / daysPassed else 0L
     val budgetRecs = buildBudgetRecommendations(state, savingsRate, topCategory)
+    val scope = rememberCoroutineScope()
+    val aiEnabled = remember { com.smartspend.ai.ai.SpendixAi.isEnabled(context) }
+    var aiBusy by remember { mutableStateOf(false) }
 
     Scaffold(modifier = modifier) { padding ->
         Column(
@@ -98,6 +102,10 @@ fun AnalyticsScreen(state: SpendUiState, modifier: Modifier = Modifier) {
                 DailyBarChart(activeDays, dailyDebits, dailyCredits, maxAmount, selectedDay) { selectedDay = it }
             }
 
+            MonthComparisonChart(state.transactions)
+            CumulativeTrendChart(state.transactions, state.selectedMonth ?: java.time.YearMonth.now())
+            SpendingHeatmap(state.transactions, state.selectedMonth ?: java.time.YearMonth.now())
+
             if (budgetRecs.isNotEmpty()) {
                 BudgetRecommendationsCard(budgetRecs)
             }
@@ -105,10 +113,25 @@ fun AnalyticsScreen(state: SpendUiState, modifier: Modifier = Modifier) {
             AiAssistantCard(state, savingsRate, topCategory, avgDailySpend, chatInput, chatHistory,
                 onInputChange = { chatInput = it },
                 onSend = { q ->
-                    val ans = generateAiResponse(context, q, state, savingsRate, topCategory, avgDailySpend)
-                    chatHistory = chatHistory + Pair(q, ans)
                     chatInput = ""
                     focusManager.clearFocus()
+                    if (aiEnabled) {
+                        if (!aiBusy) {
+                            val previous = chatHistory
+                            chatHistory = previous + Pair(q, "Thinking…")
+                            aiBusy = true
+                            scope.launch {
+                                val name = context.getSharedPreferences("spendix_prefs", android.content.Context.MODE_PRIVATE).getString("user_name", null)
+                                val summary = com.smartspend.ai.ai.SpendixAi.buildSummary(state.transactions, state.budgets, name)
+                                val ans = com.smartspend.ai.ai.SpendixAi.ask(context, q, previous, summary)
+                                chatHistory = previous + Pair(q, ans)
+                                aiBusy = false
+                            }
+                        }
+                    } else {
+                        val ans = generateAiResponse(context, q, state, savingsRate, topCategory, avgDailySpend)
+                        chatHistory = chatHistory + Pair(q, ans)
+                    }
                 },
                 onClear = { chatHistory = emptyList() }
             )
@@ -298,7 +321,7 @@ private fun AiAssistantCard(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text("AI Insights", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
-                    Text("Powered by Spendix", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (com.smartspend.ai.ai.SpendixAi.isEnabled(androidx.compose.ui.platform.LocalContext.current)) "Powered by Claude" else "Basic answers · add Claude in Account for AI", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.height(16.dp))

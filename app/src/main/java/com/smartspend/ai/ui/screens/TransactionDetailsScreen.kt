@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -153,6 +154,9 @@ fun TransactionDetailsScreen(
                         fontWeight = FontWeight.Bold,
                         color = if (isCredit) IncomeGreen else MaterialTheme.colorScheme.onSurface
                     )
+                    com.smartspend.ai.ui.components.formatOriginalAmount(transaction)?.let {
+                        Text("Paid $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Spacer(Modifier.height(8.dp))
                     Surface(
                         color = if (isCredit) IncomeGreen.copy(alpha = 0.2f) else MaterialTheme.colorScheme.errorContainer,
@@ -327,7 +331,12 @@ fun TransactionDetailsScreen(
                         SplitPersonRow(name = "You (your share)", amountPaise = yourShare)
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                         splitEntries.forEach { entry ->
-                            SplitPersonRow(name = entry.name, amountPaise = entry.amountPaise)
+                            SplitPersonRow(
+                                name = entry.name,
+                                amountPaise = entry.amountPaise,
+                                settled = entry.settled,
+                                onToggleSettled = { viewModel.setSplitSettled(transaction, entry.name, !entry.settled) }
+                            )
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -338,6 +347,9 @@ fun TransactionDetailsScreen(
                     }
                 }
             }
+
+            // ── Receipt ──────────────────────────────────────────────────────
+            ReceiptCard(transaction = transaction, viewModel = viewModel)
 
             // ── Other Info (Ref ID + SMS) ─────────────────────────────────────
             Card(
@@ -382,7 +394,7 @@ fun TransactionDetailsScreen(
                     selected = transaction.category,
                     selectedCustom = transaction.customCategory,
                     isCredit = isCredit,
-                    onSelect = { cat, custom -> viewModel.changeCategory(transaction.id, cat, custom); showCategoryDialog = false }
+                    onSelect = { cat, custom, type -> viewModel.changeCategory(transaction.id, cat, custom, type); showCategoryDialog = false }
                 )
             },
             confirmButton = { TextButton(onClick = { showCategoryDialog = false }) { Text("Cancel") } }
@@ -398,9 +410,10 @@ fun TransactionDetailsScreen(
             allTransactions = uiState.transactions,
             context = context,
             onSave = { entries ->
-                // Save as "Name:amountPaise,Name2:amount2" in splitInfo — NOT in notes
-                val encoded = entries.joinToString(",") { "${it.name}:${it.amountPaise}" }
-                viewModel.saveSplitInfo(transaction.id, encoded.ifBlank { null })
+                // Keep the "settled" flag of people who were already in the split
+                val settledNames = splitEntries.filter { it.settled }.map { it.name }.toSet()
+                val merged = entries.map { it.copy(settled = it.name in settledNames) }
+                viewModel.saveSplitInfo(transaction.id, com.smartspend.ai.data.encodeSplitInfo(merged))
                 showSplitDialog = false
             },
             onDismiss = { showSplitDialog = false }
@@ -409,7 +422,7 @@ fun TransactionDetailsScreen(
 }
 
 @Composable
-private fun SplitPersonRow(name: String, amountPaise: Long) {
+private fun SplitPersonRow(name: String, amountPaise: Long, settled: Boolean? = null, onToggleSettled: (() -> Unit)? = null) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -422,7 +435,17 @@ private fun SplitPersonRow(name: String, amountPaise: Long) {
         }
         Spacer(Modifier.width(10.dp))
         Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text("₹${formatMoney(amountPaise)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+        Text(
+            "₹${formatMoney(amountPaise)}",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = if (settled == true) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+            textDecoration = if (settled == true) androidx.compose.ui.text.style.TextDecoration.LineThrough else null
+        )
+        if (settled != null && onToggleSettled != null) {
+            Spacer(Modifier.width(6.dp))
+            FilterChip(selected = settled, onClick = onToggleSettled, label = { Text(if (settled) "Settled" else "Settle") })
+        }
     }
 }
 
@@ -643,3 +666,78 @@ fun SplitDialog(
 }
 
 enum class SplitMode { EQUAL, BY_AMOUNT }
+
+
+@Composable
+private fun ReceiptCard(transaction: Transaction, viewModel: SpendViewModel) {
+    val context = LocalContext.current
+    var showFull by remember { mutableStateOf(false) }
+    val bitmap by produceState<android.graphics.Bitmap?>(null, transaction.receiptPath) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.smartspend.ai.utils.ReceiptStore.loadThumbnail(context, transaction.receiptPath)
+        }
+    }
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let { viewModel.attachReceipt(transaction.id, it) }
+    }
+    // Camera writes into a cache file exposed through the app's FileProvider
+    val cameraFile = remember { java.io.File(java.io.File(context.cacheDir, "exports").apply { mkdirs() }, "camera_receipt.jpg") }
+    val cameraUri = remember {
+        androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileprovider", cameraFile)
+    }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) viewModel.attachReceipt(transaction.id, cameraUri)
+    }
+
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Receipt, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(6.dp))
+                Text("Receipt", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                if (transaction.receiptPath != null) {
+                    TextButton(onClick = { viewModel.removeReceipt(transaction) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                }
+            }
+            val bmp = bitmap
+            if (bmp != null) {
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.foundation.Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = "Receipt photo",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)).clickable { showFull = true }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { takePhoto.launch(cameraUri) }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp)); Text("Camera")
+                }
+                OutlinedButton(
+                    onClick = { pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp)); Text("Gallery")
+                }
+            }
+        }
+    }
+
+    val full = bitmap
+    if (showFull && full != null) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showFull = false }) {
+            androidx.compose.foundation.Image(
+                bitmap = full.asImageBitmap(),
+                contentDescription = "Receipt photo",
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { showFull = false }
+            )
+        }
+    }
+}

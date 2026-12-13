@@ -24,3 +24,11 @@ fun formatShortDate(time: Long): String {
 fun Category.label(): String {
     return name.lowercase().replaceFirstChar { it.titlecase() }
 }
+
+/** "USD 25.50" for transactions entered in a foreign currency, else null. */
+fun formatOriginalAmount(t: com.smartspend.ai.data.Transaction): String? {
+    val cur = t.originalCurrency ?: return null
+    val minor = t.originalAmountMinor ?: return null
+    val f = NumberFormat.getNumberInstance(Locale.US).apply { minimumFractionDigits = 0; maximumFractionDigits = 2 }
+    return "$cur ${f.format(minor / 100.0)}"
+}

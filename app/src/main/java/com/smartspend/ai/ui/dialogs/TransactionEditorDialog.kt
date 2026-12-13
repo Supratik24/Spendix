@@ -55,7 +55,7 @@ fun TransactionEditorDialog(
                 CategoryDropdown(
                     selected = category,
                     selectedCustom = customCategory,
-                    onSelect = { cat, custom -> category = cat; customCategory = custom }
+                    onSelect = { cat, custom, _ -> category = cat; customCategory = custom }
                 )
                 TextButton(
                     onClick = onDelete,

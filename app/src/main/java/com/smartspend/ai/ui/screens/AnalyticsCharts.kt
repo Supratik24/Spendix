@@ -1,0 +1,285 @@
+package com.smartspend.ai.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.smartspend.ai.data.Transaction
+import com.smartspend.ai.data.TransactionType
+import com.smartspend.ai.domain.ownSharePaise
+import com.smartspend.ai.domain.yearMonth
+import com.smartspend.ai.ui.components.formatMoney
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
+
+// Categorical slots 1 (blue) and 2 (orange) from the validated reference palette, per mode.
+private data class ChartColors(val series1: Color, val series2: Color, val grid: Color, val seqLow: Color, val seqHigh: Color)
+
+@Composable
+private fun chartColors(): ChartColors {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return if (dark) ChartColors(
+        series1 = Color(0xFF338CED), series2 = Color(0xFFE76624),
+        grid = Color(0xFF383838), seqLow = Color(0xFF0E3D7E), seqHigh = Color(0xFF84B9F3)
+    ) else ChartColors(
+        series1 = Color(0xFF257DE0), series2 = Color(0xFFF47230),
+        grid = Color(0xFFEFEFEF), seqLow = Color(0xFFCCE3FD), seqHigh = Color(0xFF1757AC)
+    )
+}
+
+@Composable
+private fun ChartCard(title: String, subtitle: String?, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(12.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Legend(vararg items: Pair<String, Color>) {
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        items.forEach { (label, color) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(color))
+                Spacer(Modifier.width(6.dp))
+                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Grouped bars: spent vs received for the last 6 months. Tap a month to read its values. */
+@Composable
+fun MonthComparisonChart(transactions: List<Transaction>) {
+    val c = chartColors()
+    val months = remember { (5 downTo 0).map { YearMonth.now().minusMonths(it.toLong()) } }
+    val data = remember(transactions) {
+        val byMonth = transactions.groupBy { it.yearMonth() }
+        months.map { m ->
+            val list = byMonth[m].orEmpty()
+            Triple(m,
+                list.filter { it.type == TransactionType.DEBIT }.sumOf { it.ownSharePaise() },
+                list.filter { it.type == TransactionType.CREDIT }.sumOf { it.ownSharePaise() })
+        }
+    }
+    if (data.all { it.second == 0L && it.third == 0L }) return
+    var selected by remember { mutableStateOf(data.size - 1) }
+    val max = data.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1L)
+
+    ChartCard("Last 6 months", "Spent vs received") {
+        Legend("Spent" to c.series1, "Received" to c.series2)
+        Spacer(Modifier.height(10.dp))
+        Canvas(
+            Modifier.fillMaxWidth().height(150.dp).pointerInput(data) {
+                detectTapGestures { pos -> selected = (pos.x / (size.width / data.size)).toInt().coerceIn(0, data.size - 1) }
+            }
+        ) {
+            val slot = size.width / data.size
+            val barW = (slot * 0.28f).coerceAtMost(18.dp.toPx())
+            val gap = 2.dp.toPx()
+            // recessive baseline
+            drawLine(c.grid, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
+            data.forEachIndexed { i, (_, spent, received) ->
+                val cx = slot * i + slot / 2
+                if (i == selected) drawRoundRect(c.grid.copy(alpha = 0.6f), Offset(slot * i + 2.dp.toPx(), 0f), Size(slot - 4.dp.toPx(), size.height), CornerRadius(8.dp.toPx()))
+                listOf(spent to c.series1, received to c.series2).forEachIndexed { k, (v, color) ->
+                    if (v <= 0) return@forEachIndexed
+                    val h = (v.toFloat() / max) * (size.height - 4.dp.toPx())
+                    val x = if (k == 0) cx - barW - gap / 2 else cx + gap / 2
+                    // rounded top, square at baseline
+                    drawRoundRect(color, Offset(x, size.height - h), Size(barW, h), CornerRadius(4.dp.toPx()))
+                    drawRect(color, Offset(x, size.height - minOf(h, 4.dp.toPx())), Size(barW, minOf(h, 4.dp.toPx())))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            data.forEach { (m, _, _) ->
+                Text(
+                    m.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+        }
+        val (m, spent, received) = data[selected]
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "${m.month.getDisplayName(TextStyle.FULL, Locale.getDefault())}: spent ₹${formatMoney(spent)} · received ₹${formatMoney(received)}" +
+                (data.getOrNull(selected - 1)?.second?.takeIf { it > 0 }?.let { prev ->
+                    val pct = ((spent - prev) * 100 / prev).toInt()
+                    " · ${if (pct >= 0) "+" else ""}$pct% spend vs previous month"
+                } ?: ""),
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+/** Running total of spending through the month, compared with the month before. */
+@Composable
+fun CumulativeTrendChart(transactions: List<Transaction>, month: YearMonth) {
+    val c = chartColors()
+    val zone = ZoneId.systemDefault()
+    val prev = month.minusMonths(1)
+    fun cumulative(m: YearMonth): List<Long> {
+        val perDay = LongArray(m.lengthOfMonth())
+        transactions.filter { it.type == TransactionType.DEBIT && it.yearMonth(zone) == m }.forEach {
+            perDay[Instant.ofEpochMilli(it.occurredAt).atZone(zone).dayOfMonth - 1] += it.ownSharePaise()
+        }
+        var run = 0L
+        return perDay.map { run += it; run }
+    }
+    val current = remember(transactions, month) { cumulative(month) }
+    val previous = remember(transactions, month) { cumulative(prev) }
+    val today = LocalDate.now()
+    val lastDay = if (month == YearMonth.from(today)) today.dayOfMonth else month.lengthOfMonth()
+    val shownCurrent = current.take(lastDay)
+    if (shownCurrent.lastOrNull() ?: 0L == 0L && previous.last() == 0L) return
+    val max = maxOf(shownCurrent.maxOrNull() ?: 0L, previous.maxOrNull() ?: 0L).coerceAtLeast(1L)
+    val days = maxOf(current.size, previous.size)
+    var selectedDay by remember(month) { mutableStateOf(lastDay) }
+
+    ChartCard("Spending pace", "Running total, this month vs last") {
+        Legend(month.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()) to c.series1,
+            prev.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()) to c.series2)
+        Spacer(Modifier.height(10.dp))
+        Canvas(
+            Modifier.fillMaxWidth().height(140.dp).pointerInput(days) {
+                detectTapGestures { pos -> selectedDay = ((pos.x / size.width) * (days - 1)).toInt().plus(1).coerceIn(1, days) }
+            }
+        ) {
+            fun pt(i: Int, v: Long) = Offset(size.width * i / (days - 1).coerceAtLeast(1), size.height - (v.toFloat() / max) * size.height * 0.95f)
+            listOf(0.5f, 1f).forEach { f ->
+                val y = size.height - size.height * 0.95f * f
+                drawLine(c.grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+            }
+            fun line(values: List<Long>, color: Color, dashed: Boolean) {
+                if (values.isEmpty()) return
+                val path = Path().apply { values.forEachIndexed { i, v -> val p = pt(i, v); if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
+                drawPath(path, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round,
+                    pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null))
+            }
+            line(previous, c.series2, dashed = true)
+            line(shownCurrent, c.series1, dashed = false)
+            // crosshair + markers at the selected day
+            val x = size.width * (selectedDay - 1) / (days - 1).coerceAtLeast(1)
+            drawLine(c.grid, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+            previous.getOrNull(selectedDay - 1)?.let { drawCircle(c.series2, 4.dp.toPx(), pt(selectedDay - 1, it)) }
+            shownCurrent.getOrNull(selectedDay - 1)?.let { drawCircle(c.series1, 4.dp.toPx(), pt(selectedDay - 1, it)) }
+        }
+        Spacer(Modifier.height(8.dp))
+        val cur = shownCurrent.getOrNull(selectedDay - 1)
+        val pr = previous.getOrNull(selectedDay - 1)
+        Text(
+            "By day $selectedDay: " + listOfNotNull(
+                cur?.let { "₹${formatMoney(it)} this month" },
+                pr?.let { "₹${formatMoney(it)} last month" }
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+/** Calendar heatmap: darker = more spent that day. Tap a day for its total. */
+@Composable
+fun SpendingHeatmap(transactions: List<Transaction>, month: YearMonth) {
+    val c = chartColors()
+    val zone = ZoneId.systemDefault()
+    val perDay = remember(transactions, month) {
+        val arr = LongArray(month.lengthOfMonth())
+        transactions.filter { it.type == TransactionType.DEBIT && it.yearMonth(zone) == month }.forEach {
+            arr[Instant.ofEpochMilli(it.occurredAt).atZone(zone).dayOfMonth - 1] += it.ownSharePaise()
+        }
+        arr
+    }
+    if (perDay.all { it == 0L }) return
+    val max = perDay.max().coerceAtLeast(1L)
+    val offset = month.atDay(1).dayOfWeek.value - 1 // Monday first
+    val weeks = (offset + perDay.size + 6) / 7
+    var selected by remember(month) { mutableStateOf<Int?>(null) }
+    val empty = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+
+    ChartCard("Daily spending map", "Darker days had more spending") {
+        Row(Modifier.fillMaxWidth()) {
+            listOf("M", "T", "W", "T", "F", "S", "S").forEach {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Canvas(
+            Modifier.fillMaxWidth().height((weeks * 36).dp).pointerInput(month) {
+                detectTapGestures { pos ->
+                    val col = (pos.x / (size.width / 7f)).toInt()
+                    val row = (pos.y / (size.height / weeks.toFloat())).toInt()
+                    val day = row * 7 + col - offset + 1
+                    selected = day.takeIf { it in 1..perDay.size }
+                }
+            }
+        ) {
+            val cw = size.width / 7f
+            val ch = size.height / weeks
+            val gap = 2.dp.toPx()
+            for (d in perDay.indices) {
+                val idx = d + offset
+                val col = idx % 7
+                val row = idx / 7
+                val v = perDay[d]
+                val color = if (v == 0L) empty else lerp(c.seqLow, c.seqHigh, kotlin.math.sqrt(v.toFloat() / max))
+                drawRoundRect(color, Offset(col * cw + gap, row * ch + gap), Size(cw - 2 * gap, ch - 2 * gap), CornerRadius(4.dp.toPx()))
+                if (selected == d + 1) {
+                    drawRoundRect(c.series2, Offset(col * cw + gap, row * ch + gap), Size(cw - 2 * gap, ch - 2 * gap), CornerRadius(4.dp.toPx()), style = Stroke(2.dp.toPx()))
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Less", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(6.dp))
+            listOf(0f, 0.33f, 0.66f, 1f).forEach {
+                Box(Modifier.padding(horizontal = 1.dp).size(12.dp).clip(RoundedCornerShape(3.dp)).background(lerp(c.seqLow, c.seqHigh, it)))
+            }
+            Spacer(Modifier.width(6.dp))
+            Text("More", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            val busiest = perDay.indices.maxBy { perDay[it] }
+            Text(
+                selected?.let { "${month.atDay(it).format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}: ₹${formatMoney(perDay[it - 1])}" }
+                    ?: "Busiest: ${busiest + 1} ${month.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())} · ₹${formatMoney(perDay[busiest])}",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}

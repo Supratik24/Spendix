@@ -9,7 +9,7 @@ import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 
-enum class MainTab { TRANSACTIONS, ANALYTICS, SPLITS }
+enum class MainTab { TRANSACTIONS, ANALYTICS, PLAN, SPLITS }
 
 data class SpendUiState(
     val transactions: List<Transaction> = emptyList(),
@@ -20,7 +20,10 @@ data class SpendUiState(
     val importStatus: ImportStatus = ImportStatus.Idle,
     val isDarkMode: Boolean? = null,
     val selectedTransaction: Transaction? = null,
-    val currentTab: MainTab = MainTab.TRANSACTIONS
+    val currentTab: MainTab = MainTab.TRANSACTIONS,
+    val budgets: List<com.smartspend.ai.data.Budget> = emptyList(),
+    val goals: List<com.smartspend.ai.data.Goal> = emptyList(),
+    val cardBills: List<com.smartspend.ai.data.CardBill> = emptyList()
 ) {
     val availableMonths: List<YearMonth>
         get() {
