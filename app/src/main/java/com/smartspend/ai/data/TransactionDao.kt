@@ -26,8 +26,8 @@ interface TransactionDao {
     @Query("SELECT refId FROM transactions WHERE refId IS NOT NULL AND source = 'SMS'")
     suspend fun getAllSmsRefIds(): List<String>
 
-    @Query("UPDATE transactions SET category = :category, customCategory = :customCategory WHERE id = :id")
-    suspend fun updateCategory(id: Long, category: Category, customCategory: String? = null)
+    @Query("UPDATE transactions SET category = :category, customCategory = :customCategory, type = :type WHERE id = :id")
+    suspend fun updateCategory(id: Long, category: Category, customCategory: String? = null, type: TransactionType)
 
     @Query("UPDATE transactions SET notes = :notes WHERE id = :id")
     suspend fun updateNotes(id: Long, notes: String?)
@@ -37,6 +37,9 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET splitInfo = :splitInfo WHERE id = :id")
     suspend fun updateSplitInfo(id: Long, splitInfo: String?)
+
+    @Query("UPDATE transactions SET receiptPath = :path WHERE id = :id")
+    suspend fun updateReceipt(id: Long, path: String?)
 
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getById(id: Long): Transaction?
