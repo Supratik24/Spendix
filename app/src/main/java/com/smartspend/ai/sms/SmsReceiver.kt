@@ -9,7 +9,6 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 
 import android.provider.Telephony
-import com.smartspend.ai.data.SmartSpendDatabase
 import com.smartspend.ai.data.TransactionRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,14 +23,21 @@ class SmsReceiver : BroadcastReceiver() {
             pending.finish()
             return
         }
-        val sender = messages[0].originatingAddress ?: return
+        val sender = messages[0].originatingAddress ?: run { pending.finish(); return }
         val body = messages.joinToString("") { it.displayMessageBody }
         val timestamp = messages[0].timestampMillis
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val txn = FinancialSmsParser.parse(sender, body, timestamp) ?: return@launch
-                val repository = TransactionRepository(SmartSpendDatabase.get(context).transactions())
+                val repository = TransactionRepository.from(context)
+                // Credit card statements are not transactions: store them as bills instead
+                CardBillParser.parse(sender, body, timestamp)?.let { bill ->
+                    repository.planning.insertCardBill(bill)
+                    com.smartspend.ai.work.Alerts.checkBills(context)
+                    return@launch
+                }
+                val parsed = FinancialSmsParser.parse(sender, body, timestamp) ?: return@launch
+                val txn = repository.applyMerchantRule(parsed)
 
                 val existingRefIds = repository.getAllSmsRefIds().toHashSet()
                 val existingFingerprints = repository.getAllSmsFingerprints().toHashSet()
@@ -65,7 +71,8 @@ class SmsReceiver : BroadcastReceiver() {
                 }
 
                 repository.save(txn)
-                
+                com.smartspend.ai.work.Alerts.onTransactionsChanged(context)
+
                 val prefs = context.getSharedPreferences("spendix_prefs", Context.MODE_PRIVATE)
                 val notificationsEnabled = prefs.getBoolean("enable_notifications", true)
                 if (notificationsEnabled) {
@@ -79,11 +86,11 @@ class SmsReceiver : BroadcastReceiver() {
                     }
 
                     val typeStr = if (txn.type == com.smartspend.ai.data.TransactionType.CREDIT) "Credit" else "Debit"
-                    val amountStr = "Rs." + (txn.amountPaise / 100.0).toString()
+                    val amountStr = "₹" + com.smartspend.ai.ui.components.formatMoney(txn.amountPaise)
                     val notification = NotificationCompat.Builder(context, channelId)
                         .setSmallIcon(com.smartspend.ai.R.drawable.ic_notification_custom)
                         .setContentTitle("New $typeStr Transaction")
-                        .setContentText("$typeStr of $amountStr recorded from ${txn.sender}")
+                        .setContentText("$typeStr of $amountStr recorded" + (txn.merchant?.let { " · $it" } ?: " from ${txn.sender}"))
                         .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                         .setAutoCancel(true)
                         .build()
