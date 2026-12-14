@@ -379,29 +379,3 @@ object FinancialSmsParser {
     private fun sha256(input: String) = MessageDigest.getInstance("SHA-256")
         .digest(input.toByteArray()).joinToString("") { "%02x".format(it) }
 }
-
-object Categorizer {
-    fun classify(merchant: String?, body: String, type: TransactionType): Category {
-        val text = "${merchant.orEmpty()} $body".lowercase(Locale.getDefault())
-        if (type == TransactionType.CREDIT) {
-            return when {
-                listOf("salary","payroll","stipend","dividend","interest","wages").any(text::contains) -> Category.INCOME
-                listOf("refund","cashback","reversal","returned","credited back","reimbursement").any(text::contains) -> Category.REFUND
-                else -> Category.INCOME
-            }
-        }
-        return when {
-            listOf("zepto","blinkit","instamart","bigbasket","bb daily","dunzo","dmart","grofers","spencer","grocery","supermarket","jiomart","country delight","milk","kirana","provision").any(text::contains) -> Category.GROCERIES
-            listOf("swiggy","zomato","restaurant","cafe","starbucks","mcdonald","burger","pizza","kfc","domino","bakery","coffee","eatsure","biryani","haldiram","taco bell","faasos","subway","dining","dhaba","pastry","sweets").any(text::contains) -> Category.FOOD
-            listOf("uber","ola","rapido","metro","irctc","fuel","petrol","diesel","hpcl","bpcl","iocl","shell","toll","fastag","flight","indigo","air india","vistara","spicejet","makemytrip","yatra","goibibo","redbus","cab","taxi","parking","train","airline","travel").any(text::contains) -> Category.TRAVEL
-            listOf("amazon","flipkart","myntra","mall","meesho","ajio","nykaa","tata cliq","zara","h&m","uniqlo","croma","reliance digital","vijay sales","decathlon","lenskart","clothing","fashion","shopping","lifestyle","westside","pantaloons").any(text::contains) -> Category.SHOPPING
-            listOf("electricity","recharge","broadband","bill","jio","airtel","vi ","vodafone","bescom","tneb","cesc","mseb","water","gas","cylinder","piped gas","wifi","act fibernet","hathway","tata play","dish tv","dth","rent","maintenance","society","utility","postpaid","prepaid").any(text::contains) -> Category.BILLS
-            listOf("pharmacy","hospital","medical","apollo","pharmeasy","1mg","practo","netmeds","medplus","doctor","clinic","lab","diagnostics","gym","cult","fitness","healthcare","dental","medicine","chemist","opticals").any(text::contains) -> Category.HEALTH
-            listOf("netflix","spotify","movie","bookmyshow","pvr","inox","cinepolis","prime video","hotstar","disney","youtube","gaming","steam","playstation","sonyliv","zee5","apple.com","google play","cinema","theatre","audible","gaana","wynk").any(text::contains) -> Category.ENTERTAINMENT
-            listOf("zerodha","groww","upstox","angel one","indmoney","kuvera","mutual fund","sip","nps","uti","amc","stock","securities","gold","coindcx","wazirx","equity","bse","nse","cdsl","nsdl").any(text::contains) -> Category.INVESTMENT
-            listOf("atm","cash withdrawal","nfs","cash wdl","atm wdl").any(text::contains) -> Category.CASH
-            listOf("upi","transfer","sent to","paid to","vpa","imps","neft","rtgs","cred","phonepe","google pay","gpay","paytm","bhim").any(text::contains) -> Category.TRANSFER
-            else -> Category.OTHER
-        }
-    }
-}
