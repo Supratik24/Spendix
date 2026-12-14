@@ -47,7 +47,14 @@ object BackupManager {
                         .put("dueDate", it.dueDate).put("receivedAt", it.receivedAt).put("fingerprint", it.fingerprint).put("isPaid", it.isPaid))
                 }
             })
-            .put("prefs", JSONObject().apply { prefKeysToBackup.forEach { k -> prefs.getString(k, null)?.let { put(k, it) } } })
+            .put("money", MoneyBackup.export(db.money()))
+            .put("prefs", JSONObject().apply {
+                prefKeysToBackup.forEach { k -> prefs.getString(k, null)?.let { put(k, it) } }
+                put(com.smartspend.ai.domain.BillingCycle.PREF_KEY, prefs.getInt(com.smartspend.ai.domain.BillingCycle.PREF_KEY, 1))
+                if (prefs.contains("cash_adjust_paise")) put("cash_adjust_paise", prefs.getLong("cash_adjust_paise", 0L))
+                if (prefs.contains(com.smartspend.ai.work.BudgetPrefs.BASE)) put(com.smartspend.ai.work.BudgetPrefs.BASE, prefs.getLong(com.smartspend.ai.work.BudgetPrefs.BASE, 0L))
+                put(com.smartspend.ai.work.BudgetPrefs.ROLLOVER, prefs.getBoolean(com.smartspend.ai.work.BudgetPrefs.ROLLOVER, false))
+            })
 
         context.contentResolver.openOutputStream(target, "wt")?.use { it.write(root.toString().toByteArray()) }
             ?: error("Could not open the backup file")
@@ -114,8 +121,15 @@ object BackupManager {
         root.optJSONObject("prefs")?.let { p ->
             val edit = context.getSharedPreferences("spendix_prefs", Context.MODE_PRIVATE).edit()
             prefKeysToBackup.forEach { k -> p.optStringOrNull(k)?.let { edit.putString(k, it) } }
+            if (p.has(com.smartspend.ai.domain.BillingCycle.PREF_KEY)) edit.putInt(com.smartspend.ai.domain.BillingCycle.PREF_KEY, p.getInt(com.smartspend.ai.domain.BillingCycle.PREF_KEY))
+            if (p.has("cash_adjust_paise")) edit.putLong("cash_adjust_paise", p.getLong("cash_adjust_paise"))
+            if (p.has(com.smartspend.ai.work.BudgetPrefs.BASE)) edit.putLong(com.smartspend.ai.work.BudgetPrefs.BASE, p.getLong(com.smartspend.ai.work.BudgetPrefs.BASE))
+            if (p.has(com.smartspend.ai.work.BudgetPrefs.ROLLOVER)) edit.putBoolean(com.smartspend.ai.work.BudgetPrefs.ROLLOVER, p.getBoolean(com.smartspend.ai.work.BudgetPrefs.ROLLOVER))
             edit.apply()
         }
+        root.optJSONObject("money")?.let { MoneyBackup.restore(db.money(), it) }
+        com.smartspend.ai.data.TransactionRepository.from(context).reclassify()
+        com.smartspend.ai.domain.BillingCycle.load(context)
         return RestoreResult(added, skipped, budgets, goals)
     }
 
@@ -137,6 +151,9 @@ object BackupManager {
         .putOpt("splitInfo", splitInfo)
         .putOpt("originalCurrency", originalCurrency)
         .putOpt("originalAmountMinor", originalAmountMinor)
+        .put("isTransfer", isTransfer)
+        .put("transferManual", transferManual)
+        .putOpt("paymentMode", paymentMode?.name)
         .putOpt("receiptData", ReceiptStore.file(context, receiptPath)?.readBytes()?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
 
     private fun JSONObject.toTransaction() = Transaction(
@@ -156,7 +173,10 @@ object BackupManager {
         tags = optStringOrNull("tags"),
         splitInfo = optStringOrNull("splitInfo"),
         originalCurrency = optStringOrNull("originalCurrency"),
-        originalAmountMinor = if (has("originalAmountMinor")) getLong("originalAmountMinor") else null
+        originalAmountMinor = if (has("originalAmountMinor")) getLong("originalAmountMinor") else null,
+        isTransfer = optBoolean("isTransfer"),
+        transferManual = optBoolean("transferManual"),
+        paymentMode = optStringOrNull("paymentMode")?.let { runCatching { com.smartspend.ai.data.PaymentMode.valueOf(it) }.getOrNull() }
     )
 
     private fun JSONObject.optStringOrNull(key: String): String? = if (has(key) && !isNull(key)) getString(key) else null
