@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -44,10 +46,10 @@ fun PreferencesScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Preferences", fontWeight = FontWeight.SemiBold) },
+                title = { Text(tr("Preferences"), fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Back"))
                     }
                 }
             )
@@ -64,13 +66,13 @@ fun PreferencesScreen(
             ) {
                 item {
                     Text(
-                        text = "Categorization",
+                        text = tr("Categorization"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
                     )
-                    Card(
+                    Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -80,21 +82,21 @@ fun PreferencesScreen(
                             AccountMenuRow(
                                 icon = Icons.Rounded.Category,
                                 iconTint = MaterialTheme.colorScheme.onSurface,
-                                text = "Spend Categories",
+                                text = tr("Spend Categories"),
                                 onClick = { showSpendCategories = true }
                             )
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
                             AccountMenuRow(
                                 icon = Icons.Rounded.CreditCard,
                                 iconTint = MaterialTheme.colorScheme.onSurface,
-                                text = "Credit Categories",
+                                text = tr("Credit Categories"),
                                 onClick = { showCreditCategories = true }
                             )
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
                             AccountMenuRow(
                                 icon = Icons.AutoMirrored.Rounded.Label,
                                 iconTint = MaterialTheme.colorScheme.onSurface,
-                                text = "Tags",
+                                text = tr("Tags"),
                                 onClick = { showTagsScreen = true }
                             )
                         }
@@ -104,13 +106,13 @@ fun PreferencesScreen(
                 item {
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "Data Sync",
+                        text = tr("Data Sync"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
                     )
-                    Card(
+                    Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -119,12 +121,12 @@ fun PreferencesScreen(
                         AccountMenuRow(
                             icon = Icons.Rounded.Sync,
                             iconTint = MaterialTheme.colorScheme.secondary,
-                            text = "Rescan SMS",
+                            text = tr("Rescan SMS"),
                             onClick = onRescanSms
                         )
                     }
                     Text(
-                        text = "Manually trigger a deep scan of your SMS inbox to find missing transactions. This may take a few moments.",
+                        text = tr("Manually trigger a deep scan of your SMS inbox to find missing transactions. This may take a few moments."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
