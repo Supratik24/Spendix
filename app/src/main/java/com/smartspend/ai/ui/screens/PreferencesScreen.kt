@@ -1,5 +1,8 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.ui.theme.appear
+import com.smartspend.ai.ui.theme.pressScale
+
 import com.smartspend.ai.i18n.tr
 
 import androidx.compose.foundation.layout.*
@@ -73,7 +76,7 @@ fun PreferencesScreen(
                         modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
                     )
                     Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.appear().fillMaxWidth(),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                         )
@@ -113,7 +116,7 @@ fun PreferencesScreen(
                         modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
                     )
                     Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.appear().fillMaxWidth(),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                         )
