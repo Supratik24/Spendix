@@ -1,5 +1,8 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.ui.theme.appear
+import com.smartspend.ai.ui.theme.pressScale
+
 import com.smartspend.ai.i18n.tr
 
 import androidx.compose.animation.AnimatedVisibility
@@ -113,6 +116,15 @@ fun DashboardScreen(
                 )
             }
 
+            if (!state.loaded) {
+                item { ShimmerList() }
+                return@LazyColumn
+            }
+
+            if (state.hasSampleData) {
+                item { SampleDataBanner(onRemove = viewModel::removeSampleData) }
+            }
+
             // Month balance overview
             item {
                 BalanceCard(
@@ -123,10 +135,19 @@ fun DashboardScreen(
                 )
             }
 
+            // What can still be spent today
+            item {
+                SafeToSpendCard(
+                    state = state,
+                    onOpenChallenges = { viewModel.openPage(com.smartspend.ai.ui.model.Page.Challenges) },
+                    onSetBudget = { viewModel.setTab(com.smartspend.ai.ui.model.MainTab.PLAN) }
+                )
+            }
+
             // Budget warnings & bills due soon (details live in the Plan tab)
             if (budgetAlerts.isNotEmpty() || dueSoon.isNotEmpty()) {
                 item {
-                    Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
+                    Card( modifier = Modifier.appear().pressScale(),border = com.smartspend.ai.ui.theme.glassBorder(), 
                         onClick = { viewModel.setTab(com.smartspend.ai.ui.model.MainTab.PLAN) },
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f))
@@ -184,6 +205,8 @@ fun DashboardScreen(
                     onOpenFilters = { showFilterSheet = true }
                 )
             }
+
+            state.smartFilter?.let { f -> item { SmartSearchSummary(f) } }
 
             if (state.advancedFilter.activeCount > 0) {
                 item {
@@ -261,6 +284,9 @@ fun DashboardScreen(
             if (listTransactions.isEmpty()) {
                 item {
                     EmptyTransactions(isFiltered = isFiltered)
+                }
+                if (state.transactions.isEmpty()) {
+                    item { TrySampleDataButton(onClick = viewModel::loadSampleData) }
                 }
             } else {
                 items(listTransactions, key = Transaction::id) { transaction ->
