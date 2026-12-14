@@ -120,7 +120,8 @@ class SpendViewModel(
             advancedFilter = extras.filter,
             selectedIds = extras.selected.filter { id -> txns.any { it.id == id } }.toSet(),
             undoCount = extras.undoCount,
-            cycleStartDay = extras.cycleStart
+            cycleStartDay = extras.cycleStart,
+            loaded = true
         )
     }.stateIn(
         scope = viewModelScope,
@@ -165,6 +166,69 @@ class SpendViewModel(
     }
 
     fun setSearchQuery(query: String) { _searchQuery.value = query }
+
+    // ─── Pages opened over the tabs (subscriptions, year in review, tax, challenges, merchant) ───
+    private val _pages = MutableStateFlow<List<com.smartspend.ai.ui.model.PageEntry>>(emptyList())
+    val pages: StateFlow<List<com.smartspend.ai.ui.model.PageEntry>> = _pages
+
+    fun openPage(page: com.smartspend.ai.ui.model.Page) { _pages.value = _pages.value + com.smartspend.ai.ui.model.PageEntry(page) }
+
+    /** Opens a merchant page from a transaction's details; going back returns to that transaction. */
+    fun openMerchantFrom(transaction: Transaction) {
+        val name = transaction.merchant ?: return
+        _pages.value = _pages.value + com.smartspend.ai.ui.model.PageEntry(com.smartspend.ai.ui.model.Page.Merchant(name), returnTo = transaction)
+        _selectedTransaction.value = null
+    }
+
+    fun closePage() {
+        val top = _pages.value.lastOrNull() ?: return
+        _pages.value = _pages.value.dropLast(1)
+        top.returnTo?.let { _selectedTransaction.value = it }
+    }
+
+    // ─── Sample data, for exploring the app before allowing SMS ───────────────
+    fun loadSampleData() = viewModelScope.launch(Dispatchers.IO) {
+        com.smartspend.ai.domain.SampleData.build(System.currentTimeMillis()).forEach { repository.save(it) }
+        repository.reclassify()
+        Alerts.onTransactionsChanged(appContext)
+    }
+
+    fun removeSampleData() = viewModelScope.launch(Dispatchers.IO) {
+        repository.deleteSampleData()
+        Alerts.onTransactionsChanged(appContext)
+    }
+
+    // ─── Challenges ───────────────────────────────────────────────────────────
+    private val _challenges = MutableStateFlow(com.smartspend.ai.ui.model.ChallengeStore.active(appContext))
+    val challenges: StateFlow<List<com.smartspend.ai.domain.Challenge>> = _challenges
+    private val _badges = MutableStateFlow(com.smartspend.ai.ui.model.ChallengeStore.badges(appContext))
+    val badges: StateFlow<List<com.smartspend.ai.ui.model.Badge>> = _badges
+
+    fun startChallenge(c: com.smartspend.ai.domain.Challenge) {
+        val list = _challenges.value.filter { it.type != c.type } + c
+        com.smartspend.ai.ui.model.ChallengeStore.saveActive(appContext, list)
+        _challenges.value = list
+    }
+
+    fun stopChallenge(c: com.smartspend.ai.domain.Challenge) {
+        val list = _challenges.value - c
+        com.smartspend.ai.ui.model.ChallengeStore.saveActive(appContext, list)
+        _challenges.value = list
+    }
+
+    /** Moves finished challenges into badges (won or not). */
+    fun settleChallenges(txns: List<Transaction>) {
+        val today = java.time.LocalDate.now()
+        val (done, still) = _challenges.value.partition { com.smartspend.ai.domain.Challenges.progress(it, txns, today).state != com.smartspend.ai.domain.ChallengeState.ACTIVE }
+        if (done.isEmpty()) return
+        done.forEach { c ->
+            val won = com.smartspend.ai.domain.Challenges.progress(c, txns, today).state == com.smartspend.ai.domain.ChallengeState.WON
+            com.smartspend.ai.ui.model.ChallengeStore.addBadge(appContext, com.smartspend.ai.ui.model.Badge(c.type, c.end, won))
+        }
+        com.smartspend.ai.ui.model.ChallengeStore.saveActive(appContext, still)
+        _challenges.value = still
+        _badges.value = com.smartspend.ai.ui.model.ChallengeStore.badges(appContext)
+    }
     fun setSelectedCategory(category: Category?) { _selectedCategory.value = category }
     fun setHighlightedCategory(category: Category?) {
         _highlightedCategory.value = if (_highlightedCategory.value == category) null else category
@@ -180,10 +244,19 @@ class SpendViewModel(
     }
 
     // ─── Smart SMS Import ──────────────────────────────────────────────────────
+    private var autoImportDone = false
+
+    /** The automatic scan when the app opens: once per app launch, not every time the home screen reappears. */
+    fun autoImportSms(context: Context) {
+        if (autoImportDone) return
+        autoImportDone = true
+        importSms(context)
+    }
+
     fun importSms(context: Context) {
         if (_importStatus.value is ImportStatus.Importing) return
+        _importStatus.value = ImportStatus.Importing
         viewModelScope.launch(Dispatchers.IO) {
-            _importStatus.value = ImportStatus.Importing
             try {
                 val prefs = context.getSharedPreferences("smartexpense_prefs", 0)
 
@@ -221,7 +294,10 @@ class SpendViewModel(
                 // don't need dedup, so limit to SMS source only)
                 // We'll build it from existing SMS already in the DB
                 // (after a fresh wipe this is empty; on re-syncs it prevents re-import)
-                repository.getAll().filter { it.source == TransactionSource.SMS }.forEach { txn ->
+                val smsRows = repository.getAll().filter { it.source == TransactionSource.SMS }
+                // Rows that are missing the original message; only these need it filled in
+                val needsBody = smsRows.filter { it.rawBody.isNullOrBlank() }.mapTo(HashSet()) { it.fingerprint }
+                smsRows.forEach { txn ->
                     val tsMin = (txn.occurredAt / 60_000L) * 60_000L
                     batchAmtTypeMin.add("${txn.amountPaise}|${txn.type}|${tsMin}")
                     
@@ -273,7 +349,7 @@ class SpendViewModel(
                         // ── DEDUP CHECK 2: exact fingerprint match ───────────
                         if (txn.fingerprint in existingFingerprints ||
                             txn.fingerprint in batchFingerprints) {
-                            repository.updateSmsMetadata(txn.fingerprint, txn.rawBody, txn.refId)
+                            if (needsBody.remove(txn.fingerprint)) repository.updateSmsMetadata(txn.fingerprint, txn.rawBody, txn.refId)
                             continue
                         }
 
@@ -319,8 +395,14 @@ class SpendViewModel(
                 Alerts.checkBills(appContext)
             } catch (_: SecurityException) {
                 _importStatus.value = ImportStatus.Failed(tr("SMS permission is needed."))
-            } catch (_: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _importStatus.value = ImportStatus.Idle
+                throw e
+            } catch (_: Throwable) {
                 _importStatus.value = ImportStatus.Failed(tr("Import failed. Please try again."))
+            } finally {
+                // Never leave the "Importing…" card up
+                if (_importStatus.value is ImportStatus.Importing) _importStatus.value = ImportStatus.Idle
             }
         }
     }
@@ -370,8 +452,14 @@ class SpendViewModel(
             val fallbackType = if (category == Category.INCOME || category == Category.REFUND) com.smartspend.ai.data.TransactionType.CREDIT else com.smartspend.ai.data.TransactionType.DEBIT
             repository.updateCategory(id, category, customCategory, fallbackType)
         }
-        // Merchant learning: future SMS from this merchant get the same category
-        repository.getById(id)?.let { repository.learnMerchantRule(it.merchant, category, customCategory) }
+        // Merchant learning: future SMS from this merchant get the same category, and so do the earlier ones
+        repository.getById(id)?.let { t ->
+            repository.learnMerchantRule(t.merchant, category, customCategory)
+            val moved = repository.applyCategoryToMerchant(t.id, t.merchant, category, customCategory)
+            if (moved > 0) kotlinx.coroutines.withContext(Dispatchers.Main) {
+                android.widget.Toast.makeText(appContext, tr("Also moved %1\$s other %2\$s payments", moved, t.merchant ?: ""), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
         Alerts.onTransactionsChanged(appContext)
     }
 
@@ -385,7 +473,12 @@ class SpendViewModel(
     }
 
     fun saveSplitInfo(id: Long, splitInfo: String?) = viewModelScope.launch(Dispatchers.IO) {
-        repository.updateSplitInfo(id, splitInfo)
+        // Same person written differently ("rahul", "Rahul ") joins the existing group
+        val clean = splitInfo?.let {
+            val all = repository.getAll()
+            encodeSplitInfo(com.smartspend.ai.domain.SplitGroups.canonicalize(parseSplitInfo(it), all, exceptId = id))
+        }?.takeIf { it.isNotBlank() }
+        repository.updateSplitInfo(id, clean)
     }
 
     // ─── Budgets / goals / bills ──────────────────────────────────────────────
@@ -456,9 +549,21 @@ class SpendViewModel(
         val updated = parseSplitInfo(txn.splitInfo).map { if (it.name == name) it.copy(settled = settled) else it }
         repository.updateSplitInfo(txn.id, encodeSplitInfo(updated))
     }
+    /** Marks every open split in a group (same set of people) as settled. */
+    fun settleGroup(key: String) = viewModelScope.launch(Dispatchers.IO) {
+        repository.getAll().forEach { t ->
+            val entries = parseSplitInfo(t.splitInfo)
+            if (entries.isEmpty() || entries.none { !it.settled }) return@forEach
+            if (com.smartspend.ai.domain.SplitGroups.keyOf(entries.map { it.name }) != key) return@forEach
+            repository.updateSplitInfo(t.id, encodeSplitInfo(entries.map { it.copy(settled = true) }))
+        }
+    }
+
     fun settleAllWith(name: String) = viewModelScope.launch(Dispatchers.IO) {
-        repository.getAll().filter { t -> parseSplitInfo(t.splitInfo).any { it.name == name && !it.settled } }.forEach { t ->
-            val updated = parseSplitInfo(t.splitInfo).map { if (it.name == name) it.copy(settled = true) else it }
+        val n = com.smartspend.ai.domain.SplitGroups.norm(name)
+        fun same(e: com.smartspend.ai.data.SplitEntry) = com.smartspend.ai.domain.SplitGroups.norm(e.name) == n
+        repository.getAll().filter { t -> parseSplitInfo(t.splitInfo).any { same(it) && !it.settled } }.forEach { t ->
+            val updated = parseSplitInfo(t.splitInfo).map { if (same(it)) it.copy(settled = true) else it }
             repository.updateSplitInfo(t.id, encodeSplitInfo(updated))
         }
     }
@@ -599,4 +704,4 @@ class SpendViewModel(
     }
 }
 
-private const val CATEGORIZER_VERSION = 2
+private const val CATEGORIZER_VERSION = 3
