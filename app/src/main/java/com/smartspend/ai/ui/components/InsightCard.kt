@@ -1,5 +1,8 @@
 package com.smartspend.ai.ui.components
 
+import com.smartspend.ai.ui.theme.appear
+import com.smartspend.ai.ui.theme.pressScale
+
 import com.smartspend.ai.i18n.tr
 
 import androidx.compose.foundation.layout.*
@@ -27,7 +30,7 @@ fun InsightCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f)
         ),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.appear().fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(18.dp),
