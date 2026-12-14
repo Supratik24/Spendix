@@ -25,12 +25,30 @@ data class Transaction(
     val splitInfo: String? = null,  // "name1:amount1[:S],name2:amount2" (":S" = settled)
     val receiptPath: String? = null, // file name inside filesDir/receipts
     val originalCurrency: String? = null, // e.g. "USD" when entered in a foreign currency
-    val originalAmountMinor: Long? = null // amount in that currency's minor units (cents)
+    val originalAmountMinor: Long? = null, // amount in that currency's minor units (cents)
+    val isTransfer: Boolean = false,      // money moved between your own accounts / to cash: not spend or income
+    val transferManual: Boolean = false,  // user set isTransfer by hand; auto-detection leaves it alone
+    val paymentMode: PaymentMode? = null
 )
 
+enum class PaymentMode(private val english: String) {
+    UPI("UPI"), CARD("Card"), NETBANKING("Net banking"), CASH("Cash"), ATM("ATM withdrawal"), OTHER("Other");
+    val label: String get() = com.smartspend.ai.i18n.tr(english)
+}
+
+/** Counts as spending: a debit that isn't a transfer between your own money. */
+val Transaction.isSpend: Boolean get() = type == TransactionType.DEBIT && !isTransfer
+/** Counts as income: a credit that isn't a transfer between your own money. */
+val Transaction.isIncome: Boolean get() = type == TransactionType.CREDIT && !isTransfer
+
 enum class TransactionType { DEBIT, CREDIT }
-enum class TransactionSource { SMS, MANUAL }
-enum class Category { FOOD, GROCERIES, TRAVEL, SHOPPING, BILLS, TRANSFER, HEALTH, ENTERTAINMENT, INVESTMENT, CASH, INCOME, REFUND, OTHER }
+/** STATEMENT = imported from a bank statement file. */
+enum class TransactionSource { SMS, MANUAL, STATEMENT }
+/** Stored by name, so new values can go anywhere in the list; the order is the order pickers show. */
+enum class Category {
+    FOOD, GROCERIES, TRAVEL, FUEL, SHOPPING, BILLS, RENT, SUBSCRIPTIONS, HEALTH, PERSONAL_CARE, EDUCATION,
+    ENTERTAINMENT, HOUSEHOLD, INSURANCE, LOAN_EMI, FEES, TAXES, GIFTS, TRANSFER, INVESTMENT, CASH, INCOME, REFUND, OTHER
+}
 
 data class SplitEntry(val name: String, val amountPaise: Long, val settled: Boolean = false)
 
