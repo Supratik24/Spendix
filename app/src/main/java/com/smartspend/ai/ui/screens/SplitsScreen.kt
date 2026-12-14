@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -58,12 +60,12 @@ fun SplitsScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // You get card
-                Card(
+                Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
                     modifier = Modifier.weight(1f),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("You get", style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("You get"), style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(formatMoney(youGet), style = MaterialTheme.typography.titleLarge, color = Color(0xFF4CAF50), fontWeight = FontWeight.Bold)
@@ -72,12 +74,12 @@ fun SplitsScreen(
                     }
                 }
                 // You pay card
-                Card(
+                Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
                     modifier = Modifier.weight(1f),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("You pay", style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("You pay"), style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(formatMoney(youPay), style = MaterialTheme.typography.titleLarge, color = Color(0xFFF44336), fontWeight = FontWeight.Bold)
@@ -89,7 +91,7 @@ fun SplitsScreen(
             
             if (balances.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(16.dp))
-                Text("Settle up", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(tr("Settle up"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
                 balances.take(8).forEach { p ->
                     Row(
@@ -104,25 +106,25 @@ fun SplitsScreen(
                         Column(Modifier.weight(1f)) {
                             Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                             Text(
-                                if (p.netPaise >= 0) "owes you ₹${formatMoney(p.netPaise)}" else "you owe ₹${formatMoney(-p.netPaise)}",
+                                if (p.netPaise >= 0) tr("owes you ₹%1\$s", formatMoney(p.netPaise)) else tr("you owe ₹%1\$s", formatMoney(-p.netPaise)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (p.netPaise >= 0) Color(0xFF4CAF50) else Color(0xFFF44336)
                             )
                         }
-                        if (p.netPaise > 0) TextButton(onClick = { requestFor = p }) { Text("Request") }
-                        TextButton(onClick = { settleFor = p }) { Text("Settle") }
+                        if (p.netPaise > 0) TextButton(onClick = { requestFor = p }) { Text(tr("Request")) }
+                        TextButton(onClick = { settleFor = p }) { Text(tr("Settle")) }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
             
-            Text("Split Transactions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(tr("Split Transactions"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             
             if (splitTxns.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No active splits", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("No active splits"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 LazyColumn(
@@ -130,7 +132,7 @@ fun SplitsScreen(
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
                     items(splitTxns, key = { it.id }) { txn ->
-                        Card(
+                        Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
                             onClick = { viewModel.selectTransaction(txn) },
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             shape = RoundedCornerShape(16.dp)
@@ -146,13 +148,13 @@ fun SplitsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Shared with:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(tr("Shared with:"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     TextButton(
                                         onClick = { viewModel.saveSplitInfo(txn.id, null) },
                                         contentPadding = PaddingValues(0.dp),
                                         modifier = Modifier.height(24.dp)
                                     ) {
-                                        Text("Clear All", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                        Text(tr("Clear All"), fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                                     }
                                 }
                                 val splits = parseSplitInfo(txn.splitInfo)
@@ -168,7 +170,7 @@ fun SplitsScreen(
                                             Text(split.name.firstOrNull()?.uppercaseChar()?.toString() ?: "?", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                         }
                                         Spacer(Modifier.width(8.dp))
-                                        Text(split.name + if (split.settled) " · settled" else "", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                        Text(split.name + if (split.settled) tr(" · settled") else "", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                         Text(formatMoney(split.amountPaise), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = if (txn.type == com.smartspend.ai.data.TransactionType.DEBIT) Color(0xFF4CAF50) else Color(0xFFF44336))
                                         IconButton(
                                             onClick = {
@@ -177,7 +179,7 @@ fun SplitsScreen(
                                             },
                                             modifier = Modifier.size(32.dp)
                                         ) {
-                                            Icon(androidx.compose.material.icons.Icons.Default.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Icon(androidx.compose.material.icons.Icons.Default.Close, contentDescription = tr("Remove"), modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -192,10 +194,10 @@ fun SplitsScreen(
     settleFor?.let { p ->
         AlertDialog(
             onDismissRequest = { settleFor = null },
-            title = { Text("Settle up with ${p.name}?") },
-            text = { Text("Marks all ${p.openItems} open split${if (p.openItems > 1) "s" else ""} with ${p.name} as settled.") },
-            confirmButton = { TextButton(onClick = { viewModel.settleAllWith(p.name); settleFor = null }) { Text("Settle") } },
-            dismissButton = { TextButton(onClick = { settleFor = null }) { Text("Cancel") } }
+            title = { Text(tr("Settle up with %1\$s?", p.name)) },
+            text = { Text(tr("Marks all %1\$s open split%2\$s with %3\$s as settled.", p.openItems, if (p.openItems > 1) "s" else "", p.name)) },
+            confirmButton = { TextButton(onClick = { viewModel.settleAllWith(p.name); settleFor = null }) { Text(tr("Settle")) } },
+            dismissButton = { TextButton(onClick = { settleFor = null }) { Text(tr("Cancel")) } }
         )
     }
     requestFor?.let { p ->
@@ -211,32 +213,32 @@ private fun UpiRequestDialog(person: com.smartspend.ai.domain.PersonBalance, con
     val valid = upiId.trim().matches(Regex("[A-Za-z0-9._-]{2,}@[A-Za-z]{2,}"))
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Request ₹${formatMoney(person.netPaise)} from ${person.name}") },
+        title = { Text(tr("Request ₹%1\$s from %2\$s", formatMoney(person.netPaise), person.name)) },
         text = {
             Column {
-                Text("Your UPI ID goes into the payment link so ${person.name} can pay you in one tap.", style = MaterialTheme.typography.bodySmall)
+                Text(tr("Your UPI ID goes into the payment link so %1\$s can pay you in one tap.", person.name), style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(upiId, { upiId = it }, label = { Text("Your UPI ID (e.g. name@okhdfc)") }, singleLine = true)
+                OutlinedTextField(upiId, { upiId = it }, label = { Text(tr("Your UPI ID (e.g. name@okhdfc)")) }, singleLine = true)
             }
         },
         confirmButton = {
             TextButton(enabled = valid, onClick = {
                 prefs.edit().putString("my_upi_id", upiId.trim()).apply()
-                val myName = prefs.getString("user_name", null) ?: "Spendix user"
+                val myName = prefs.getString("user_name", null) ?: tr("Spendix user")
                 val amount = java.math.BigDecimal.valueOf(person.netPaise, 2).toPlainString()
                 val link = android.net.Uri.Builder().scheme("upi").authority("pay")
                     .appendQueryParameter("pa", upiId.trim())
                     .appendQueryParameter("pn", myName)
                     .appendQueryParameter("am", amount)
                     .appendQueryParameter("cu", "INR")
-                    .appendQueryParameter("tn", "Split settle-up")
+                    .appendQueryParameter("tn", tr("Split settle-up"))
                     .build().toString()
-                val text = "Hi ${person.name}, settling our shared expenses: you owe me ₹${formatMoney(person.netPaise)}.\nPay with UPI: $link"
+                val text = tr("Hi %1\$s, settling our shared expenses: you owe me ₹%2\$s.\nPay with UPI: %3\$s", person.name, formatMoney(person.netPaise), link)
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
-                context.startActivity(android.content.Intent.createChooser(send, "Send request"))
+                context.startActivity(android.content.Intent.createChooser(send, tr("Send request")))
                 onDismiss()
-            }) { Text("Share") }
+            }) { Text(tr("Share")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } }
     )
 }
