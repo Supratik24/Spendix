@@ -1,5 +1,10 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.ui.theme.animatedFraction
+
+import com.smartspend.ai.ui.theme.appear
+import com.smartspend.ai.ui.theme.pressScale
+
 import com.smartspend.ai.i18n.tr
 
 import androidx.compose.foundation.background
@@ -95,7 +100,8 @@ fun PlanScreen(state: SpendUiState, viewModel: SpendViewModel, modifier: Modifie
             item {
                 val monthlyCost = recurring.sumOf { r -> r.typicalAmountPaise * 30 / r.intervalDays.coerceAtLeast(1) }
                 SectionHeader(tr("Subscriptions & repeating payments"), Icons.Rounded.Autorenew,
-                    subtitle = tr("About ₹%1\$s a month in total", formatMoney(monthlyCost)))
+                    subtitle = tr("About ₹%1\$s a month in total", formatMoney(monthlyCost)),
+                    action = tr("Manage") to { viewModel.openPage(com.smartspend.ai.ui.model.Page.Subscriptions) })
             }
             items(recurring, key = { "r_${it.merchant}" }) { r -> RecurringRow(r, now, upcoming = false) }
         }
@@ -183,7 +189,7 @@ internal fun EmptyHint(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .background(MaterialTheme.colorScheme.surface)
             .padding(14.dp)
     )
 }
@@ -191,9 +197,9 @@ internal fun EmptyHint(text: String) {
 @Composable
 internal fun PlanCard(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
-        modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        modifier = Modifier.appear().fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) { Column(Modifier.padding(14.dp), content = content) }
 }
 
@@ -212,8 +218,9 @@ private fun BudgetRow(s: BudgetStatus, onClick: () -> Unit) {
             Text(tr("₹%1\$s / ₹%2\$s", formatMoney(s.spentPaise), formatMoney(s.limitPaise)), style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(Modifier.height(8.dp))
+        val animFill0 = animatedFraction((s.fraction.coerceIn(0f, 1f)).toFloat())
         LinearProgressIndicator(
-            progress = { s.fraction.coerceIn(0f, 1f) },
+            progress = { animFill0 },
             modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
             color = color,
             trackColor = color.copy(alpha = 0.15f)
@@ -300,8 +307,9 @@ private fun GoalRow(goal: Goal, onAdd: () -> Unit, onDelete: () -> Unit) {
             Text("${(fraction * 100).toInt().coerceAtMost(999)}%", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(8.dp))
+        val animFill1 = animatedFraction((fraction.coerceIn(0f, 1f)).toFloat())
         LinearProgressIndicator(
-            progress = { fraction.coerceIn(0f, 1f) },
+            progress = { animFill1 },
             modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
             color = if (fraction >= 1f) OkGreen else MaterialTheme.colorScheme.primary
         )
