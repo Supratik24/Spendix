@@ -6,7 +6,7 @@
     android:background="@drawable/widget_background"
     android:gravity="center_vertical"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="16dp">
 
 <LinearLayout
     android:layout_width="match_parent"
@@ -21,41 +21,51 @@
         android:orientation="vertical">
 
         <TextView
+            android:id="@+id/widget_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Spent today"
-            android:textColor="#B3FFFFFF"
-            android:textSize="12sp" />
+            android:letterSpacing="0.12"
+            android:text="SPENT TODAY"
+            android:textColor="#D4D4DB"
+            android:textSize="10sp" />
 
         <TextView
             android:id="@+id/widget_today"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-light"
             android:text="₹0"
             android:textColor="#FFFFFFFF"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+            android:textSize="28sp" />
 
         <TextView
             android:id="@+id/widget_month"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="This month ₹0"
-            android:textColor="#CCFFFFFF"
+            android:textColor="#D4D4DB"
             android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/widget_safe"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="#FFB4BFFF"
+            android:textSize="12sp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/widget_add"
-        android:layout_width="48dp"
+        android:layout_width="56dp"
         android:layout_height="48dp"
         android:background="@drawable/widget_add_background"
         android:gravity="center"
         android:text="+"
         android:contentDescription="Add transaction"
-        android:textColor="#FF1B1B1F"
-        android:textSize="26sp"
-        android:textStyle="bold" />
+        android:textColor="#FF18181B"
+        android:textSize="26sp" />
 </LinearLayout>
 
     <LinearLayout
