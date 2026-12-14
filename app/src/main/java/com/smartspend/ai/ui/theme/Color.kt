@@ -63,6 +63,17 @@ fun getCategoryColor(category: Category): Color = when (category) {
     Category.TRANSFER -> Color(0xFF3B82F6)      // Bright Blue
     Category.INCOME -> Color(0xFF22C55E)        // Green
     Category.REFUND -> Color(0xFF2DD4BF)        // Mint Cyan
+    Category.FUEL -> Color(0xFFEF4444)          // Red
+    Category.RENT -> Color(0xFFA16207)          // Ochre
+    Category.SUBSCRIPTIONS -> Color(0xFFD946EF) // Fuchsia
+    Category.PERSONAL_CARE -> Color(0xFFEC4899) // Pink
+    Category.EDUCATION -> Color(0xFF0EA5E9)     // Sky
+    Category.HOUSEHOLD -> Color(0xFF84CC16)     // Lime
+    Category.INSURANCE -> Color(0xFF0D9488)     // Deep teal
+    Category.LOAN_EMI -> Color(0xFFB45309)      // Burnt amber
+    Category.FEES -> Color(0xFFDC2626)          // Crimson
+    Category.TAXES -> Color(0xFF64748B)         // Steel
+    Category.GIFTS -> Color(0xFFE879F9)         // Orchid
     Category.OTHER -> Color(0xFF94A3B8)         // Slate
 }
 
