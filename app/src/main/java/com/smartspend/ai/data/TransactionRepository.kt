@@ -25,8 +25,26 @@ class TransactionRepository(private val dao: TransactionDao, val planning: Plann
         return txn.copy(category = rule.category, customCategory = rule.customCategory)
     }
     suspend fun learnMerchantRule(merchant: String?, category: Category, customCategory: String?) {
+        // QR payments are many different shops under one label: nothing to learn
+        if (merchant.equals(com.smartspend.ai.sms.Categorizer.QR_MERCHANT, ignoreCase = true)) return
         val key = merchantKey(merchant) ?: return
         planning.upsertRule(MerchantRule(key, category, customCategory))
+    }
+
+    /**
+     * After you change one transaction's category, moves your other spends at the same shop too.
+     * Returns how many others changed.
+     */
+    suspend fun applyCategoryToMerchant(sourceId: Long, merchant: String?, category: Category, customCategory: String?): Int {
+        if (merchant.equals(com.smartspend.ai.sms.Categorizer.QR_MERCHANT, ignoreCase = true)) return 0
+        val key = merchantKey(merchant) ?: return 0
+        if (category == Category.INCOME || category == Category.REFUND) return 0
+        val ids = dao.getAll().filter {
+            it.id != sourceId && it.type == TransactionType.DEBIT && merchantKey(it.merchant) == key &&
+                (it.category != category || it.customCategory != customCategory)
+        }.map { it.id }
+        if (ids.isNotEmpty()) dao.updateCategoryMany(ids, category, customCategory)
+        return ids.size
     }
     suspend fun updateReceipt(id: Long, path: String?) = dao.updateReceipt(id, path)
 
@@ -124,6 +142,7 @@ class TransactionRepository(private val dao: TransactionDao, val planning: Plann
     }
 
     suspend fun deletedIndex() = DeletedIndex(deleted.getAll())
+    suspend fun deleteSampleData() = dao.deleteByFingerprintPrefix(com.smartspend.ai.ui.model.SAMPLE_PREFIX + "%")
 
     /**
      * Re-runs the categorizer on auto-imported rows that are still in a catch-all bucket
@@ -136,6 +155,10 @@ class TransactionRepository(private val dao: TransactionDao, val planning: Plann
         dao.getAll().forEach { t ->
             if (t.source == TransactionSource.MANUAL || t.customCategory != null || t.type != TransactionType.DEBIT) return@forEach
             if (merchantKey(t.merchant)?.let { it in rules } == true) return@forEach
+            // Tidy names saved by older versions ("Meesho Payu" -> "Meesho", "Decathlonsports" -> "Decathlon")
+            if (t.source == TransactionSource.SMS) {
+                com.smartspend.ai.sms.Categorizer.brandOf(t.merchant)?.takeIf { it != t.merchant }?.let { dao.updateMerchant(t.id, it) }
+            }
             val fresh = com.smartspend.ai.sms.Categorizer.classify(t.merchant, t.rawBody.orEmpty(), t.type)
             if (fresh != t.category && com.smartspend.ai.sms.Categorizer.mayReplace(t.category, fresh)) {
                 dao.updateCategory(t.id, fresh, null, t.type); changed++
