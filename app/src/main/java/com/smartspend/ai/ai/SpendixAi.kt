@@ -13,7 +13,8 @@ import com.anthropic.models.beta.messages.BetaOutputConfig
 import com.anthropic.models.beta.messages.MessageCreateParams
 import com.smartspend.ai.data.Budget
 import com.smartspend.ai.data.Transaction
-import com.smartspend.ai.data.TransactionType
+import com.smartspend.ai.data.isIncome
+import com.smartspend.ai.data.isSpend
 import com.smartspend.ai.domain.BudgetMath
 import com.smartspend.ai.domain.RecurringDetector
 import com.smartspend.ai.domain.ownSharePaise
@@ -54,17 +55,17 @@ object SpendixAi {
 
     /** Builds the anonymous summary that is the only financial data sent to the model. */
     fun buildSummary(txns: List<Transaction>, budgets: List<Budget>, userName: String?): String {
-        val now = YearMonth.now()
+        val now = com.smartspend.ai.domain.BillingCycle.current()
         val sb = StringBuilder()
         sb.appendLine("User's first name: ${userName?.split(" ")?.firstOrNull() ?: "unknown"}")
         sb.appendLine("Currency: Indian Rupees (₹). Today: ${java.time.LocalDate.now()}")
         sb.appendLine()
-        sb.appendLine("Monthly totals (last 6 months, own share after splits; credit card spends included in spending):")
+        sb.appendLine("Monthly totals (last 6 months; transfers between own accounts and ATM withdrawals excluded; own share after splits; credit card spends included in spending):")
         for (i in 5 downTo 0) {
             val m = now.minusMonths(i.toLong())
             val monthTxns = txns.filter { it.yearMonth() == m }
-            val spent = monthTxns.filter { it.type == TransactionType.DEBIT }.sumOf { it.ownSharePaise() }
-            val earned = monthTxns.filter { it.type == TransactionType.CREDIT }.sumOf { it.ownSharePaise() }
+            val spent = monthTxns.filter { it.isSpend }.sumOf { it.ownSharePaise() }
+            val earned = monthTxns.filter { it.isIncome }.sumOf { it.ownSharePaise() }
             sb.appendLine("- $m: spent ₹${formatMoney(spent)}, received ₹${formatMoney(earned)}, ${monthTxns.size} transactions")
         }
         sb.appendLine()
