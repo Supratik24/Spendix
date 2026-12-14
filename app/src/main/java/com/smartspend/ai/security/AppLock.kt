@@ -1,5 +1,7 @@
 package com.smartspend.ai.security
 
+import com.smartspend.ai.i18n.tr
+
 import android.content.Context
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
@@ -38,12 +40,12 @@ object AppLock {
     /** Null if the device can lock the app; otherwise a reason it cannot. */
     fun unavailableReason(context: Context): String? = when (BiometricManager.from(context).canAuthenticate(AUTHENTICATORS)) {
         BiometricManager.BIOMETRIC_SUCCESS -> null
-        BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> "Set up a screen lock (PIN, pattern or fingerprint) in your phone settings first."
-        BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE, BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> "This device has no supported lock method."
-        else -> "App lock is not available on this device."
+        BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> tr("Set up a screen lock (PIN, pattern or fingerprint) in your phone settings first.")
+        BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE, BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> tr("This device has no supported lock method.")
+        else -> tr("App lock is not available on this device.")
     }
 
-    fun authenticate(activity: FragmentActivity, title: String = "Unlock Spendix", onSuccess: () -> Unit, onFail: (String) -> Unit = {}) {
+    fun authenticate(activity: FragmentActivity, title: String = tr("Unlock Spendix"), onSuccess: () -> Unit, onFail: (String) -> Unit = {}) {
         val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = onFail(errString.toString())
@@ -51,7 +53,7 @@ object AppLock {
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder()
                 .setTitle(title)
-                .setSubtitle("Use your fingerprint, face or phone PIN")
+                .setSubtitle(tr("Use your fingerprint, face or phone PIN"))
                 .setAllowedAuthenticators(AUTHENTICATORS)
                 .build()
         )
@@ -69,10 +71,10 @@ fun LockScreen(onUnlockRequest: () -> Unit, message: String?) {
         ) {
             Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(64.dp))
             Spacer(Modifier.height(16.dp))
-            Text("Spendix is locked", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(tr("Spendix is locked"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Text(
-                message ?: "Unlock to see your finances",
+                message ?: tr("Unlock to see your finances"),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -80,7 +82,7 @@ fun LockScreen(onUnlockRequest: () -> Unit, message: String?) {
             Button(onClick = onUnlockRequest) {
                 Icon(Icons.Rounded.Fingerprint, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Unlock")
+                Text(tr("Unlock"))
             }
         }
     }
