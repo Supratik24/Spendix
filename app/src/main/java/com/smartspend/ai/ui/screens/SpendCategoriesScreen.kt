@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -92,21 +94,21 @@ fun SpendCategoriesScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Spend categories") },
+                title = { Text(tr("Spend categories")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Back"))
                     }
                 },
                 actions = {
                     IconButton(onClick = { showAddDialog = true }) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Add Category")
+                        Icon(Icons.Rounded.Add, contentDescription = tr("Add Category"))
                     }
                 }
             )
         }
     ) { innerPadding ->
-        Card(
+        Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
             modifier = Modifier
                 .padding(innerPadding)
                 .padding(16.dp)
@@ -154,7 +156,7 @@ fun SpendCategoriesScreen(
                                 showEditDialog = category
                                 editCategoryName = category.name
                             }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Rounded.Edit, contentDescription = tr("Edit"), tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -166,17 +168,17 @@ fun SpendCategoriesScreen(
         if (showAddDialog) {
             AlertDialog(
                 onDismissRequest = { showAddDialog = false },
-                title = { Text("Add Category") },
+                title = { Text(tr("Add Category")) },
                 text = {
                     Column {
                         OutlinedTextField(
                             value = newCategoryName,
                             onValueChange = { newCategoryName = it },
-                            label = { Text("Category Name") },
+                            label = { Text(tr("Category Name")) },
                             singleLine = true
                         )
                         Spacer(modifier = Modifier.height(16.dp))
-                        Text("Color", style = MaterialTheme.typography.labelLarge)
+                        Text(tr("Color"), style = MaterialTheme.typography.labelLarge)
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             availableColors.take(4).forEach { colorHex ->
@@ -226,12 +228,12 @@ fun SpendCategoriesScreen(
                         }
                         showAddDialog = false
                     }) {
-                        Text("Add")
+                        Text(tr("Add"))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showAddDialog = false }) {
-                        Text("Cancel")
+                        Text(tr("Cancel"))
                     }
                 }
             )
@@ -241,12 +243,12 @@ fun SpendCategoriesScreen(
             val oldName = showEditDialog!!.name
             AlertDialog(
                 onDismissRequest = { showEditDialog = null },
-                title = { Text("Edit Category") },
+                title = { Text(tr("Edit Category")) },
                 text = {
                     OutlinedTextField(
                         value = editCategoryName,
                         onValueChange = { editCategoryName = it },
-                        label = { Text("Category Name") },
+                        label = { Text(tr("Category Name")) },
                         singleLine = true
                     )
                 },
@@ -265,7 +267,7 @@ fun SpendCategoriesScreen(
                         }
                         showEditDialog = null
                     }) {
-                        Text("Save")
+                        Text(tr("Save"))
                     }
                 },
                 dismissButton = {
@@ -278,11 +280,11 @@ fun SpendCategoriesScreen(
                             customCategoriesStr = newList
                             showEditDialog = null
                         }) {
-                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                            Text(tr("Delete"), color = MaterialTheme.colorScheme.error)
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         TextButton(onClick = { showEditDialog = null }) {
-                            Text("Cancel")
+                            Text(tr("Cancel"))
                         }
                     }
                 }
