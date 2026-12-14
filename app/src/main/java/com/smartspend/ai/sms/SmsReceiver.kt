@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 
 class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        com.smartspend.ai.i18n.L10n.init(context)
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         val pending = goAsync()
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
@@ -70,7 +71,10 @@ class SmsReceiver : BroadcastReceiver() {
                     if (acctDayKeys.any { it in existingKeys }) return@launch
                 }
 
+                if (repository.deletedIndex().matches(txn)) return@launch
                 repository.save(txn)
+                repository.reclassify()
+                com.smartspend.ai.domain.BillingCycle.load(context)
                 com.smartspend.ai.work.Alerts.onTransactionsChanged(context)
 
                 val prefs = context.getSharedPreferences("spendix_prefs", Context.MODE_PRIVATE)
