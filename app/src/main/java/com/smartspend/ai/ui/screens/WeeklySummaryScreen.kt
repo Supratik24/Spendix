@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,7 +49,7 @@ fun WeeklySummaryScreen(
     val weeklyTransactions = remember(transactions, currentWeekStart) {
         transactions.filter { 
             val txDate = java.time.Instant.ofEpochMilli(it.occurredAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-            it.type == TransactionType.DEBIT &&
+            it.type == TransactionType.DEBIT && !it.isTransfer &&
             !txDate.isBefore(currentWeekStart) && 
             !txDate.isAfter(currentWeekEnd)
         }.sortedByDescending { it.occurredAt }
@@ -85,10 +87,10 @@ fun WeeklySummaryScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Weekly Summary") },
+                title = { Text(tr("Weekly Summary")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Back"))
                     }
                 }
             )
@@ -111,7 +113,7 @@ fun WeeklySummaryScreen(
                     currentWeekStart = currentWeekStart.minusWeeks(1) 
                     selectedDayIndex = null
                 }) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous Week")
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = tr("Previous Week"))
                 }
                 Text(
                     text = dateRangeText,
@@ -122,7 +124,7 @@ fun WeeklySummaryScreen(
                     currentWeekStart = currentWeekStart.plusWeeks(1) 
                     selectedDayIndex = null
                 }) {
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Next Week")
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = tr("Next Week"))
                 }
             }
             
@@ -134,7 +136,7 @@ fun WeeklySummaryScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Total Spent",
+                    text = tr("Total Spent"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -149,7 +151,7 @@ fun WeeklySummaryScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             // Bar Chart
-            Card(
+            Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
@@ -161,7 +163,7 @@ fun WeeklySummaryScreen(
             ) {
                 val baseBarColor = MaterialTheme.colorScheme.primary
                 val unselectedBarColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                val days = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+                val days = listOf(tr("Sun"), tr("Mon"), tr("Tue"), tr("Wed"), tr("Thu"), tr("Fri"), tr("Sat"))
                 
                 Row(
                     modifier = Modifier
@@ -216,7 +218,7 @@ fun WeeklySummaryScreen(
             Spacer(modifier = Modifier.height(24.dp))
             
             Text(
-                text = if (selectedDayIndex == null) "Transactions" else "${listOf("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")[selectedDayIndex!!]} Transactions",
+                text = if (selectedDayIndex == null) tr("Transactions") else tr("%1\$s Transactions", listOf("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")[selectedDayIndex!!]),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -224,7 +226,7 @@ fun WeeklySummaryScreen(
             
             if (displayedTransactions.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No expenses", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("No expenses"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 LazyColumn(
