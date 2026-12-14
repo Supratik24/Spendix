@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -50,10 +52,10 @@ fun ExportStatementDialog(
     
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Export Statement") },
+        title = { Text(tr("Export Statement")) },
         text = {
             Column {
-                Text("Select a month to download as PDF:")
+                Text(tr("Select a month to download as PDF:"))
                 Spacer(modifier = Modifier.height(16.dp))
                 
                 var expanded by remember { mutableStateOf(false) }
@@ -95,20 +97,20 @@ fun ExportStatementDialog(
                         .sortedBy { it.occurredAt }
                         
                     if (filtered.isEmpty()) {
-                        android.widget.Toast.makeText(context, "No transactions found for this month.", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, tr("No transactions found for this month."), android.widget.Toast.LENGTH_SHORT).show()
                     } else {
-                        val title = "Spendix Statement - ${monthList[selectedMonthIndex]}"
+                        val title = tr("Spendix Statement - %1\$s", monthList[selectedMonthIndex])
                         ExportUtils.exportTransactionsToPdf(context, filtered, title)
                         onDismiss()
                     }
                 }
             ) {
-                Text("Export PDF")
+                Text(tr("Export PDF"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(tr("Cancel"))
             }
         }
     )
