@@ -32,22 +32,23 @@ private val DarkColorScheme = darkColorScheme(
     onPrimaryContainer = Color(0xFFE1E5FF),
     secondary = Color(0xFFD4D4DB),
     onSecondary = Color(0xFF111114),
-    secondaryContainer = Color(0x26FFFFFF),
+    secondaryContainer = Color(0xFF2E3038),
     onSecondaryContainer = Color(0xFFF4F4F5),
     tertiary = Color(0xFFF2B8A0),
     onTertiary = Color(0xFF2B160C),
     background = Color.Transparent,
     onBackground = Color(0xFFFFFFFF),
-    surface = Color(0x29FFFFFF),
+    // Dark glass: mostly solid so text stays crisp, a little see-through so the glow still shows
+    surface = Color(0xE61C1E24),
     onSurface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0x33FFFFFF),
+    surfaceVariant = Color(0xFF272930),
     onSurfaceVariant = Color(0xFFD4D4DB),
     surfaceTint = Color.Transparent,
     surfaceContainerLowest = Color(0xFF08090B),
     surfaceContainerLow = Color(0xFF17181D),
     surfaceContainer = Color(0xFF1D1F25),
     surfaceContainerHigh = Color(0xFF25272E),
-    surfaceContainerHighest = Color(0x2EFFFFFF),
+    surfaceContainerHighest = Color(0xFF2A2C33),
     surfaceBright = Color(0xFF2A2C32),
     surfaceDim = Color(0xFF0B0C10),
     outline = Color(0x80FFFFFF),
@@ -57,7 +58,7 @@ private val DarkColorScheme = darkColorScheme(
     inversePrimary = Color(0xFF4F46E5),
     error = Color(0xFFFF8A8A),
     onError = Color(0xFF2B0A0A),
-    errorContainer = Color(0x59F87171),
+    errorContainer = Color(0xFF4A2026),
     onErrorContainer = Color(0xFFFECACA),
 )
 
@@ -106,7 +107,7 @@ fun isAppDark(): Boolean = LocalDarkTheme.current
 /** Hairline edge that makes the glass cards read as separate panes. */
 @Composable @ReadOnlyComposable
 fun glassBorder(): BorderStroke =
-    BorderStroke(1.dp, if (isAppDark()) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f))
+    BorderStroke(1.dp, if (isAppDark()) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f))
 
 /** A soft coloured glow in a card's top-right corner, like light falling on frosted glass. */
 fun Modifier.cardGlow(color: Color, strength: Float = 0.35f): Modifier = drawBehind {
