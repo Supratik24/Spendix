@@ -1,11 +1,19 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.ui.theme.appear
+import com.smartspend.ai.ui.theme.pressScale
+
 import com.smartspend.ai.i18n.tr
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.graphicsLayer
+import com.smartspend.ai.ui.theme.pressScale
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -55,7 +64,7 @@ fun MainScreen(
     androidx.compose.runtime.LaunchedEffect(Unit) {
         val hasSmsPerm = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (hasSmsPerm) {
-            viewModel.importSms(context)
+            viewModel.autoImportSms(context)
         }
     }
 
@@ -88,7 +97,18 @@ fun MainScreen(
             )
         }
     ) { innerPadding ->
-        when (state.currentTab) {
+        androidx.compose.animation.AnimatedContent(
+            targetState = state.currentTab,
+            transitionSpec = {
+                val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) +
+                    androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(260)) { it / 12 * dir }) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160))
+            },
+            label = "tabs"
+        ) { tab ->
+        com.smartspend.ai.ui.theme.AppearScope(tab) {
+        when (tab) {
             MainTab.TRANSACTIONS -> {
                 DashboardScreen(
                     state = state,
@@ -104,6 +124,7 @@ fun MainScreen(
             MainTab.ANALYTICS -> {
                 AnalyticsScreen(
                     state = state,
+                    onOpenPage = viewModel::openPage,
                     modifier = Modifier.padding(innerPadding)
                 )
             }
@@ -121,6 +142,8 @@ fun MainScreen(
                     modifier = Modifier.padding(innerPadding)
                 )
             }
+        }
+        }
         }
     }
 }
@@ -144,38 +167,65 @@ private fun FloatingNavBar(current: MainTab, onSelect: (MainTab) -> Unit, onAdd:
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
     ) {
-        androidx.compose.foundation.layout.Row(
+        // Pill with a highlight that slides to the selected tab
+        val selectedIndex = tabs.indexOfFirst { it.first == current }.coerceAtLeast(0)
+        val slide by androidx.compose.animation.core.animateFloatAsState(
+            selectedIndex.toFloat(),
+            androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 380f),
+            label = "navSlide"
+        )
+        androidx.compose.foundation.layout.BoxWithConstraints(
             androidx.compose.ui.Modifier
                 .weight(1f)
-                .height(62.dp)
+                .heightIn(min = 62.dp)
                 .clip(CircleShape)
                 .background(pill)
                 .border(com.smartspend.ai.ui.theme.glassBorder(), CircleShape)
-                .padding(horizontal = 6.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                .padding(horizontal = 6.dp, vertical = 6.dp)
         ) {
-            tabs.forEach { (tab, icon, label) ->
-                val selected = tab == current
-                val bg by androidx.compose.animation.animateColorAsState(if (selected) selectedBg else androidx.compose.ui.graphics.Color.Transparent, label = "navBg")
-                androidx.compose.foundation.layout.Column(
-                    androidx.compose.ui.Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(bg)
-                        .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(tab) })
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        icon, contentDescription = null,
-                        tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = androidx.compose.ui.Modifier.size(22.dp)
-                    )
-                    Text(
-                        label, fontSize = 10.sp, maxLines = 1,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            val itemW = maxWidth / tabs.size
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier
+                    .offset(x = itemW * slide)
+                    .width(itemW)
+                    .matchParentSize()
+                    .padding(horizontal = 2.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(selectedBg)
+            )
+            androidx.compose.foundation.layout.Row(
+                androidx.compose.ui.Modifier.fillMaxWidth(),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                tabs.forEach { (tab, icon, label) ->
+                    val selected = tab == current
+                    // Little hop when a tab is chosen
+                    val hop = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+                    androidx.compose.runtime.LaunchedEffect(selected) {
+                        if (selected) {
+                            hop.snapTo(0.82f)
+                            hop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 420f))
+                        }
+                    }
+                    val ink by androidx.compose.animation.animateColorAsState(
+                        if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, label = "navInk")
+                    androidx.compose.foundation.layout.Column(
+                        androidx.compose.ui.Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(tab) })
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            icon, contentDescription = null, tint = ink,
+                            modifier = androidx.compose.ui.Modifier.size(22.dp).graphicsLayer { scaleX = hop.value; scaleY = hop.value }
+                        )
+                        Text(
+                            label, fontSize = 10.sp, maxLines = 1, color = ink,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    }
                 }
             }
         }
@@ -184,6 +234,7 @@ private fun FloatingNavBar(current: MainTab, onSelect: (MainTab) -> Unit, onAdd:
         androidx.compose.foundation.layout.Box(
             androidx.compose.ui.Modifier
                 .size(62.dp)
+                .pressScale(0.9f)
                 .clip(CircleShape)
                 .background(actionBg)
                 .clickable(onClickLabel = tr("Add transaction"), role = Role.Button, onClick = onAdd),
