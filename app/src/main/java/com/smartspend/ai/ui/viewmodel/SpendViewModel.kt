@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.viewmodel
 
+import com.smartspend.ai.i18n.tr
+
 import android.content.Context
 import android.provider.Telephony
 import androidx.lifecycle.ViewModel
@@ -11,6 +13,13 @@ import com.smartspend.ai.sms.FinancialSmsParser
 import com.smartspend.ai.work.Alerts
 import com.smartspend.ai.ui.model.ImportStatus
 import com.smartspend.ai.ui.model.SpendUiState
+import com.smartspend.ai.ui.model.AdvancedFilter
+import com.smartspend.ai.domain.BillingCycle
+import com.smartspend.ai.data.ScheduledTxn
+import com.smartspend.ai.data.Iou
+import com.smartspend.ai.data.Loan
+import com.smartspend.ai.data.Asset
+import com.smartspend.ai.data.QuickTemplate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -25,7 +34,30 @@ class SpendViewModel(
     private val appContext: Context
 ) : ViewModel() {
 
-    private val _selectedMonth = MutableStateFlow<YearMonth?>(YearMonth.now())
+    init {
+        BillingCycle.load(appContext)
+        viewModelScope.launch(Dispatchers.IO) { runCatching { com.smartspend.ai.work.ScheduledRunner.run(appContext) } }
+        // Once per categorizer update: sort already-imported rows into the new, finer categories
+        viewModelScope.launch(Dispatchers.IO) {
+            val prefs = appContext.getSharedPreferences("spendix_prefs", Context.MODE_PRIVATE)
+            if (prefs.getInt("categorizer_version", 0) < CATEGORIZER_VERSION) {
+                runCatching { repository.recategorize() }
+                prefs.edit().putInt("categorizer_version", CATEGORIZER_VERSION).apply()
+            }
+        }
+    }
+    private val _cycleStart = MutableStateFlow(BillingCycle.startDay)
+    private val _selectedMonth = MutableStateFlow<YearMonth?>(BillingCycle.current())
+    private val _advancedFilter = MutableStateFlow(AdvancedFilter())
+    private val _selectedIds = MutableStateFlow<Set<Long>>(emptySet())
+    /** Deleted rows kept in memory so the user can undo; receipt files are removed only once this is cleared. */
+    private val _pendingUndo = MutableStateFlow<List<Transaction>>(emptyList())
+    private val _overallBudget = MutableStateFlow(
+        com.smartspend.ai.work.BudgetPrefs.base(appContext) to com.smartspend.ai.work.BudgetPrefs.rollover(appContext)
+    )
+    private val _extras = combine(_advancedFilter, _selectedIds, _pendingUndo, _cycleStart, _overallBudget) { f, sel, undo, cycle, ob ->
+        Extras(f, sel, undo.size, cycle, ob.first, ob.second)
+    }
     private val _searchQuery = MutableStateFlow("")
     private val _selectedCategory = MutableStateFlow<Category?>(null)
     private val _highlightedCategory = MutableStateFlow<Category?>(null)
@@ -43,9 +75,12 @@ class SpendViewModel(
     }
 
     private val _currentTab = MutableStateFlow(com.smartspend.ai.ui.model.MainTab.TRANSACTIONS)
-    private val _navState = combine(_selectedTransaction, _currentTab) { txn, tab -> Pair(txn, tab) }
+    private val _navState = combine(_selectedTransaction, _currentTab, _extras) { txn, tab, extras -> Triple(txn, tab, extras) }
 
-    private val _planning = combine(repository.budgets, repository.goals, repository.cardBills) { b, g, c -> Triple(b, g, c) }
+    private val _money = combine(repository.scheduled, repository.ious, repository.loans, repository.assets, repository.templates) { s, i, l, a, t ->
+        MoneyState(s, i, l, a, t)
+    }
+    private val _planning = combine(repository.budgets, repository.goals, repository.cardBills, _money) { b, g, c, m -> PlanningState(b, g, c, m) }
 
     val uiState: StateFlow<SpendUiState> = combine(
         combine(repository.transactions, _planning) { t, p -> t to p },
@@ -58,6 +93,7 @@ class SpendViewModel(
         val planning = txnsAndPlanning.second
         val selectedTxn = nav.first
         val tab = nav.second
+        val extras = nav.third
         val refreshedSelected = if (selectedTxn != null) {
             txns.find { it.id == selectedTxn.id } ?: selectedTxn
         } else null
@@ -71,9 +107,20 @@ class SpendViewModel(
             isDarkMode = isDark,
             selectedTransaction = refreshedSelected,
             currentTab = tab,
-            budgets = planning.first,
-            goals = planning.second,
-            cardBills = planning.third
+            budgets = planning.budgets,
+            goals = planning.goals,
+            cardBills = planning.cardBills,
+            scheduled = planning.money.scheduled,
+            ious = planning.money.ious,
+            loans = planning.money.loans,
+            assets = planning.money.assets,
+            templates = planning.money.templates,
+            overallBudgetPaise = extras.overallBudget,
+            budgetRollover = extras.rollover,
+            advancedFilter = extras.filter,
+            selectedIds = extras.selected.filter { id -> txns.any { it.id == id } }.toSet(),
+            undoCount = extras.undoCount,
+            cycleStartDay = extras.cycleStart
         )
     }.stateIn(
         scope = viewModelScope,
@@ -89,21 +136,21 @@ class SpendViewModel(
     }
 
     fun selectPreviousMonth() {
-        val current = _selectedMonth.value ?: YearMonth.now()
+        val current = _selectedMonth.value ?: BillingCycle.current()
         _selectedMonth.value = current.minusMonths(1)
         _highlightedCategory.value = null
     }
 
     fun selectNextMonth() {
         val current = _selectedMonth.value ?: return
-        if (current < YearMonth.now()) {
+        if (current < BillingCycle.current()) {
             _selectedMonth.value = current.plusMonths(1)
             _highlightedCategory.value = null
         }
     }
 
     fun selectCurrentMonth() {
-        _selectedMonth.value = YearMonth.now()
+        _selectedMonth.value = BillingCycle.current()
         _highlightedCategory.value = null
     }
 
@@ -159,6 +206,7 @@ class SpendViewModel(
                 // ── LOAD EXISTING KEYS ───────────────────────────────────────
                 // After the wipe above these will be empty on first run, which is correct.
                 // On subsequent syncs they hold already-saved transactions.
+                val deletedIndex         = repository.deletedIndex()
                 val existingRefIds       = repository.getAllSmsRefIds().toHashSet()
                 val existingFingerprints = repository.getAllSmsFingerprints().toHashSet()
 
@@ -175,13 +223,13 @@ class SpendViewModel(
                 // (after a fresh wipe this is empty; on re-syncs it prevents re-import)
                 repository.getAll().filter { it.source == TransactionSource.SMS }.forEach { txn ->
                     val tsMin = (txn.occurredAt / 60_000L) * 60_000L
-                    batchAmtTypeMin.add("${txn.amountPaise}|${txn.type}|$tsMin")
+                    batchAmtTypeMin.add("${txn.amountPaise}|${txn.type}|${tsMin}")
                     
                     // Re-calculate acctDayKey for existing txn from its raw body
                     val acctSuffix = FinancialSmsParser.extractAccountSuffix(txn.rawBody ?: "")
                     if (acctSuffix != null) {
                         val tsDay = (txn.occurredAt / 86_400_000L) * 86_400_000L
-                        batchAmtTypeMin.add("${acctSuffix}|${txn.amountPaise}|${txn.type}|$tsDay")
+                        batchAmtTypeMin.add("${acctSuffix}|${txn.amountPaise}|${txn.type}|${tsDay}")
                     }
                 }
 
@@ -215,6 +263,9 @@ class SpendViewModel(
                             parsed.copy(category = it.category, customCategory = it.customCategory)
                         } ?: parsed
 
+                        // ── SKIP: the user deleted this one before ───────────
+                        if (deletedIndex.matches(txn)) continue
+
                         // ── DEDUP CHECK 1: UPI Ref / UTR (strongest) ─────────
                         if (txn.refId != null &&
                             (txn.refId in existingRefIds || txn.refId in batchRefIds)) continue
@@ -230,7 +281,7 @@ class SpendViewModel(
                         // Catches PhonePe/GPay SMS + Bank SMS for same UPI txn when
                         // the UPI ref extraction failed for one of them.
                         val tsMin = (ts / 60_000L) * 60_000L
-                        val amtKey = "${txn.amountPaise}|${txn.type}|$tsMin"
+                        val amtKey = "${txn.amountPaise}|${txn.type}|${tsMin}"
                         if (amtKey in batchAmtTypeMin) continue
 
                         // ── DEDUP CHECK 4: account suffix + amount + type + day ──────
@@ -240,7 +291,7 @@ class SpendViewModel(
                         val acctSuffix = FinancialSmsParser.extractAccountSuffix(body)
                         val acctDayKeys = if (acctSuffix != null) {
                             listOf(
-                                "${acctSuffix}|${txn.amountPaise}|${txn.type}|$tsDay",
+                                "${acctSuffix}|${txn.amountPaise}|${txn.type}|${tsDay}",
                                 "${acctSuffix}|${txn.amountPaise}|${txn.type}|${tsDay - 86_400_000L}",
                                 "${acctSuffix}|${txn.amountPaise}|${txn.type}|${tsDay + 86_400_000L}"
                             )
@@ -261,19 +312,21 @@ class SpendViewModel(
                         }
                     }
                 }
+                repository.recategorize()
+                repository.reclassify()
                 _importStatus.value = ImportStatus.Complete(imported)
                 Alerts.onTransactionsChanged(appContext)
                 Alerts.checkBills(appContext)
             } catch (_: SecurityException) {
-                _importStatus.value = ImportStatus.Failed("SMS permission is needed.")
+                _importStatus.value = ImportStatus.Failed(tr("SMS permission is needed."))
             } catch (_: Exception) {
-                _importStatus.value = ImportStatus.Failed("Import failed. Please try again.")
+                _importStatus.value = ImportStatus.Failed(tr("Import failed. Please try again."))
             }
         }
     }
 
     fun setPermissionDenied() {
-        _importStatus.value = ImportStatus.Failed("SMS permission was not granted. You can enable it later in Settings.")
+        _importStatus.value = ImportStatus.Failed(tr("SMS permission was not granted. You can enable it later in Settings."))
     }
 
     /**
@@ -288,7 +341,8 @@ class SpendViewModel(
         customCategory: String? = null,
         currency: String = "INR",
         inrPerUnit: String? = null,
-        occurredAt: Long = System.currentTimeMillis()
+        occurredAt: Long = System.currentTimeMillis(),
+        paymentMode: PaymentMode = PaymentMode.CASH
     ) {
         val original = amount.trim().replace(",", "").toBigDecimalOrNull() ?: return
         if (original.signum() <= 0) return
@@ -297,21 +351,11 @@ class SpendViewModel(
         val paise = original.multiply(rate).movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).toLong()
         if (isForeign) prefs.edit().putString("fx_rate_$currency", rate.toPlainString()).apply()
         viewModelScope.launch(Dispatchers.IO) {
-            val now = System.currentTimeMillis()
-            repository.save(
-                Transaction(
-                    amountPaise = paise,
-                    type = type,
-                    category = category,
-                    customCategory = customCategory,
-                    merchant = merchant.ifBlank { null },
-                    occurredAt = occurredAt,
-                    source = TransactionSource.MANUAL,
-                    sender = null,
-                    fingerprint = hash("manual|$now|$paise|$merchant|$category"),
-                    originalCurrency = if (isForeign) currency else null,
-                    originalAmountMinor = if (isForeign) original.movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).toLong() else null
-                )
+            repository.addManual(
+                amountPaise = paise, type = type, category = category, merchant = merchant,
+                customCategory = customCategory, paymentMode = paymentMode, occurredAt = occurredAt,
+                originalCurrency = if (isForeign) currency else null,
+                originalAmountMinor = if (isForeign) original.movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).toLong() else null
             )
             Alerts.onTransactionsChanged(appContext)
         }
@@ -360,6 +404,50 @@ class SpendViewModel(
     }
     fun deleteGoal(id: Long) = viewModelScope.launch(Dispatchers.IO) { repository.planning.deleteGoal(id) }
 
+    // ─── Overall budget ───────────────────────────────────────────────────────
+    fun setOverallBudget(rupees: String?, rollover: Boolean) {
+        val paise = rupees?.trim()?.replace(",", "")?.toBigDecimalOrNull()?.movePointRight(2)?.toLong()?.takeIf { it > 0 }
+        com.smartspend.ai.work.BudgetPrefs.set(appContext, paise, rollover)
+        _overallBudget.value = paise to rollover
+        viewModelScope.launch(Dispatchers.IO) { Alerts.checkBudgets(appContext) }
+    }
+
+    // ─── Scheduled entries ────────────────────────────────────────────────────
+    fun saveScheduled(s: ScheduledTxn) = viewModelScope.launch(Dispatchers.IO) {
+        repository.money.upsertScheduled(s)
+        com.smartspend.ai.work.ScheduledRunner.run(appContext)
+    }
+    fun deleteScheduled(id: Long) = viewModelScope.launch(Dispatchers.IO) { repository.money.deleteScheduled(id) }
+
+    // ─── IOUs ─────────────────────────────────────────────────────────────────
+    fun saveIou(i: Iou) = viewModelScope.launch(Dispatchers.IO) { repository.money.upsertIou(i) }
+    fun repayIou(i: Iou, rupees: String) = viewModelScope.launch(Dispatchers.IO) {
+        val paise = rupees.trim().replace(",", "").toBigDecimalOrNull()?.movePointRight(2)?.toLong() ?: return@launch
+        repository.money.upsertIou(i.copy(repaidPaise = (i.repaidPaise + paise).coerceIn(0, i.amountPaise)))
+    }
+    fun deleteIou(id: Long) = viewModelScope.launch(Dispatchers.IO) { repository.money.deleteIou(id) }
+
+    // ─── Loans, assets ────────────────────────────────────────────────────────
+    fun saveLoan(l: Loan) = viewModelScope.launch(Dispatchers.IO) { repository.money.upsertLoan(l) }
+    fun deleteLoan(id: Long) = viewModelScope.launch(Dispatchers.IO) { repository.money.deleteLoan(id) }
+    fun saveAsset(a: Asset) = viewModelScope.launch(Dispatchers.IO) { repository.money.upsertAsset(a.copy(updatedAt = System.currentTimeMillis())) }
+    fun deleteAsset(id: Long) = viewModelScope.launch(Dispatchers.IO) { repository.money.deleteAsset(id) }
+
+    // ─── Quick-add templates ──────────────────────────────────────────────────
+    fun saveTemplate(t: QuickTemplate) = viewModelScope.launch(Dispatchers.IO) {
+        repository.money.upsertTemplate(t)
+        com.smartspend.ai.widget.SpendWidgetProvider.refresh(appContext)
+    }
+    fun deleteTemplate(id: Long) = viewModelScope.launch(Dispatchers.IO) {
+        repository.money.deleteTemplate(id)
+        com.smartspend.ai.widget.SpendWidgetProvider.refresh(appContext)
+    }
+    /** Adds the template's transaction right now. */
+    fun useTemplate(t: QuickTemplate) = viewModelScope.launch(Dispatchers.IO) {
+        repository.addTemplateEntry(t)
+        Alerts.onTransactionsChanged(appContext)
+    }
+
     fun setCardBillPaid(id: Long, paid: Boolean) = viewModelScope.launch(Dispatchers.IO) { repository.planning.setCardBillPaid(id, paid) }
     fun deleteCardBill(id: Long) = viewModelScope.launch(Dispatchers.IO) { repository.planning.deleteCardBill(id) }
 
@@ -385,18 +473,116 @@ class SpendViewModel(
         repository.updateReceipt(txn.id, null)
     }
 
-    fun delete(id: Long) = viewModelScope.launch(Dispatchers.IO) {
-        repository.getById(id)?.receiptPath?.let { com.smartspend.ai.utils.ReceiptStore.delete(appContext, it) }
-        repository.delete(id)
+    fun delete(id: Long) = deleteMany(setOf(id))
+
+    // ─── Month cycle ──────────────────────────────────────────────────────────
+    fun setCycleStartDay(day: Int) {
+        BillingCycle.save(appContext, day)
+        _cycleStart.value = BillingCycle.startDay
+        _selectedMonth.value = BillingCycle.current()
+        viewModelScope.launch(Dispatchers.IO) { Alerts.onTransactionsChanged(appContext) }
+    }
+
+    // ─── Filter sheet ─────────────────────────────────────────────────────────
+    fun setAdvancedFilter(filter: AdvancedFilter) { _advancedFilter.value = filter }
+    fun clearAdvancedFilter() { _advancedFilter.value = AdvancedFilter() }
+
+    // ─── Selection & bulk actions ─────────────────────────────────────────────
+    fun toggleSelected(id: Long) {
+        _selectedIds.value = _selectedIds.value.let { if (id in it) it - id else it + id }
+    }
+    fun selectAll(ids: Collection<Long>) { _selectedIds.value = ids.toSet() }
+    fun clearSelection() { _selectedIds.value = emptySet() }
+
+    fun bulkSetCategory(category: Category, customCategory: String?) = viewModelScope.launch(Dispatchers.IO) {
+        val ids = _selectedIds.value.toList()
+        if (ids.isEmpty()) return@launch
+        repository.setCategoryMany(ids, category, customCategory)
+        // Remember the choice per merchant, like a single edit does, so future imports follow it
+        repository.getByIds(ids).mapNotNull { it.merchant }.distinct().forEach { repository.learnMerchantRule(it, category, customCategory) }
+        _selectedIds.value = emptySet()
         Alerts.onTransactionsChanged(appContext)
-        if (_selectedTransaction.value?.id == id) {
-            _selectedTransaction.value = null
+    }
+
+    fun bulkAddTag(tag: String) = viewModelScope.launch(Dispatchers.IO) {
+        val clean = tag.trim().replace(",", " ").ifBlank { return@launch }
+        repository.getByIds(_selectedIds.value.toList()).forEach { t ->
+            val tags = t.tags?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty()
+            if (clean !in tags) repository.updateTags(t.id, (tags + clean).joinToString(","))
         }
+        _selectedIds.value = emptySet()
+    }
+
+    fun bulkSetTransfer(isTransfer: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        repository.setTransfer(_selectedIds.value.toList(), isTransfer)
+        _selectedIds.value = emptySet()
+        Alerts.onTransactionsChanged(appContext)
+    }
+
+    fun bulkDelete() = deleteMany(_selectedIds.value)
+
+    /** Deletes now; the rows can be brought back with [undoDelete] until [finalizeDelete] runs. */
+    fun deleteMany(ids: Set<Long>) = viewModelScope.launch(Dispatchers.IO) {
+        if (ids.isEmpty()) return@launch
+        finalizeDeleteNow()
+        val rows = repository.getByIds(ids.toList())
+        repository.deleteMany(rows.map { it.id })
+        _pendingUndo.value = rows
+        _selectedIds.value = _selectedIds.value - ids
+        if (_selectedTransaction.value?.id?.let { it in ids } == true) _selectedTransaction.value = null
+        Alerts.onTransactionsChanged(appContext)
+    }
+
+    fun undoDelete() = viewModelScope.launch(Dispatchers.IO) {
+        val rows = _pendingUndo.value
+        _pendingUndo.value = emptyList()
+        if (rows.isNotEmpty()) {
+            repository.restoreAll(rows)
+            Alerts.onTransactionsChanged(appContext)
+        }
+    }
+
+    fun finalizeDelete() = viewModelScope.launch(Dispatchers.IO) { finalizeDeleteNow() }
+
+    private fun finalizeDeleteNow() {
+        val rows = _pendingUndo.value
+        _pendingUndo.value = emptyList()
+        rows.forEach { com.smartspend.ai.utils.ReceiptStore.delete(appContext, it.receiptPath) }
+    }
+
+    override fun onCleared() {
+        finalizeDeleteNow()
+        super.onCleared()
+    }
+
+    // ─── Transfer / payment mode on one transaction ───────────────────────────
+    fun setTransfer(id: Long, isTransfer: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        repository.setTransfer(listOf(id), isTransfer)
+        Alerts.onTransactionsChanged(appContext)
+    }
+
+    fun setPaymentMode(id: Long, mode: PaymentMode?) = viewModelScope.launch(Dispatchers.IO) {
+        repository.setPaymentMode(id, mode)
+        repository.reclassify()
+        Alerts.onTransactionsChanged(appContext)
     }
 
     private fun hash(value: String) = MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray())
         .joinToString("") { "%02x".format(it) }
+
+    private data class Extras(
+        val filter: AdvancedFilter, val selected: Set<Long>, val undoCount: Int, val cycleStart: Int,
+        val overallBudget: Long?, val rollover: Boolean
+    )
+    private data class MoneyState(
+        val scheduled: List<ScheduledTxn>, val ious: List<Iou>, val loans: List<Loan>,
+        val assets: List<Asset>, val templates: List<QuickTemplate>
+    )
+    private data class PlanningState(
+        val budgets: List<com.smartspend.ai.data.Budget>, val goals: List<com.smartspend.ai.data.Goal>,
+        val cardBills: List<com.smartspend.ai.data.CardBill>, val money: MoneyState
+    )
 
     private data class FilterState(
         val month: YearMonth?,
@@ -412,3 +598,5 @@ class SpendViewModel(
         }
     }
 }
+
+private const val CATEGORIZER_VERSION = 2
