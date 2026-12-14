@@ -5,6 +5,7 @@ import com.smartspend.ai.data.Category
 import com.smartspend.ai.data.Transaction
 import com.smartspend.ai.data.TransactionType
 import com.smartspend.ai.data.parseSplitInfo
+import com.smartspend.ai.data.isSpend
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
@@ -14,8 +15,9 @@ import kotlin.math.abs
 fun Transaction.ownSharePaise(): Long =
     amountPaise - parseSplitInfo(splitInfo).sumOf { it.amountPaise }
 
+/** The user's month (billing cycle) this transaction falls in. See [BillingCycle]. */
 fun Transaction.yearMonth(zone: ZoneId = ZoneId.systemDefault()): YearMonth =
-    YearMonth.from(Instant.ofEpochMilli(occurredAt).atZone(zone))
+    BillingCycle.cycleOf(occurredAt, zone)
 
 // ─── Budgets ────────────────────────────────────────────────────────────────
 
@@ -26,7 +28,7 @@ data class BudgetStatus(val category: Category, val limitPaise: Long, val spentP
 
 object BudgetMath {
     fun spendByCategory(txns: List<Transaction>, month: YearMonth, zone: ZoneId = ZoneId.systemDefault()): Map<Category, Long> =
-        txns.filter { it.type == TransactionType.DEBIT && it.yearMonth(zone) == month }
+        txns.filter { it.isSpend && it.yearMonth(zone) == month }
             .groupBy { it.category }
             .mapValues { (_, list) -> list.sumOf { it.ownSharePaise() } }
 
@@ -53,12 +55,12 @@ data class RecurringPayment(
     val occurrences: Int
 ) {
     val frequencyLabel: String get() = when (intervalDays) {
-        in 6..8 -> "Weekly"
-        in 13..16 -> "Every 2 weeks"
-        in 26..35 -> "Monthly"
-        in 85..95 -> "Quarterly"
-        in 350..380 -> "Yearly"
-        else -> "Every $intervalDays days"
+        in 6..8 -> com.smartspend.ai.i18n.tr("Weekly")
+        in 13..16 -> com.smartspend.ai.i18n.tr("Every 2 weeks")
+        in 26..35 -> com.smartspend.ai.i18n.tr("Monthly")
+        in 85..95 -> com.smartspend.ai.i18n.tr("Quarterly")
+        in 350..380 -> com.smartspend.ai.i18n.tr("Yearly")
+        else -> com.smartspend.ai.i18n.tr("Every %1\$s days", intervalDays)
     }
 }
 
@@ -68,7 +70,7 @@ object RecurringDetector {
 
     fun detect(txns: List<Transaction>, now: Long = System.currentTimeMillis()): List<RecurringPayment> {
         return txns.asSequence()
-            .filter { it.type == TransactionType.DEBIT && !it.merchant.isNullOrBlank() }
+            .filter { it.isSpend && !it.merchant.isNullOrBlank() }
             .groupBy { it.merchant!!.trim().lowercase() }
             .mapNotNull { (_, group) -> analyse(group.sortedBy { it.occurredAt }, now) }
             .sortedBy { it.nextExpectedAt }
@@ -158,6 +160,13 @@ object AccountsAnalyzer {
         val core = sender.substringAfter('-').uppercase().replace(Regex("[^A-Z]"), "")
         return bankNames.entries.firstOrNull { core.contains(it.key) }?.value
             ?: core.take(6).ifBlank { "Other" }
+    }
+
+    /** Same key as [AccountSummary.key] for the account this transaction belongs to. */
+    fun keyOf(t: Transaction): String? {
+        val body = t.rawBody ?: return null
+        if (t.sender == null) return null
+        return "${bankFromSender(t.sender)}|${last4(body)}|${t.isCreditCard}"
     }
 
     fun last4(body: String): String? = last4Regex.find(body)?.groupValues?.get(1)
