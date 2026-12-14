@@ -1,5 +1,8 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.ui.theme.appear
+import com.smartspend.ai.ui.theme.pressScale
+
 import com.smartspend.ai.i18n.tr
 
 import androidx.compose.foundation.background
@@ -287,7 +290,7 @@ fun AccountScreen(
         ) {
             // 1. Profile Card
             Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.appear().fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -296,7 +299,7 @@ fun AccountScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { showEditNameDialog = true }
+                        .clickable(onClickLabel = tr("Edit name")) { showEditNameDialog = true }
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -331,7 +334,7 @@ fun AccountScreen(
 
             // 2. Contact Info Card
             Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.appear().fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -365,7 +368,7 @@ fun AccountScreen(
                 modifier = Modifier.padding(start = 8.dp)
             )
             Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.appear().fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -408,7 +411,7 @@ fun AccountScreen(
                 modifier = Modifier.padding(start = 8.dp)
             )
             Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.appear().fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -440,7 +443,7 @@ fun AccountScreen(
 
             // Budget & bill alerts
             Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.appear().fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
             ) {
@@ -498,7 +501,7 @@ fun AccountScreen(
                 modifier = Modifier.padding(start = 8.dp)
             )
             Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.appear().fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
             ) {
@@ -552,7 +555,7 @@ fun AccountScreen(
                 modifier = Modifier.padding(start = 8.dp)
             )
             Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.appear().fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
