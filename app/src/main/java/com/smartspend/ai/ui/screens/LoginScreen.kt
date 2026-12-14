@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.i18n.tr
+
 import android.content.Context
 import android.util.Log
 import androidx.compose.foundation.Image
@@ -49,7 +51,7 @@ fun LoginScreen(
     ) {
         Image(
             painter = painterResource(id = R.drawable.ic_spendix_logo_splash),
-            contentDescription = "App Logo",
+            contentDescription = tr("App Logo"),
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .size(160.dp)
@@ -59,7 +61,7 @@ fun LoginScreen(
         Spacer(modifier = Modifier.height(24.dp))
 
         Text(
-            text = "Welcome to Spendix",
+            text = tr("Welcome to Spendix"),
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
@@ -69,7 +71,7 @@ fun LoginScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Make Every Spend Count",
+            text = tr("Make Every Spend Count"),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -90,7 +92,7 @@ fun LoginScreen(
         Button(
             onClick = {
                 if (WEB_CLIENT_ID == "YOUR_WEB_CLIENT_ID_HERE") {
-                    errorMessage = "Developer: Please configure your WEB_CLIENT_ID in LoginScreen.kt"
+                    errorMessage = tr("Developer: Please configure your WEB_CLIENT_ID in LoginScreen.kt")
                     return@Button
                 }
                 
@@ -125,16 +127,16 @@ fun LoginScreen(
                             val name = googleIdTokenCredential.displayName ?: email
                             onLoginSuccess(email, name)
                         } else {
-                            errorMessage = "Unexpected credential type."
+                            errorMessage = tr("Unexpected credential type.")
                             isLoading = false
                         }
                     } catch (e: GetCredentialException) {
-                        Log.e("Auth", "Login failed", e)
-                        errorMessage = "Sign in failed: ${e.message}"
+                        Log.e("Auth", tr("Login failed"), e)
+                        errorMessage = tr("Sign in failed: %1\$s", e.message)
                         isLoading = false
                     } catch (e: Exception) {
-                        Log.e("Auth", "Unknown error", e)
-                        errorMessage = "An unexpected error occurred."
+                        Log.e("Auth", tr("Unknown error"), e)
+                        errorMessage = tr("An unexpected error occurred.")
                         isLoading = false
                     }
                 }
@@ -157,7 +159,7 @@ fun LoginScreen(
                 )
             } else {
                 Text(
-                    text = "Continue with Google",
+                    text = tr("Continue with Google"),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold
                 )
