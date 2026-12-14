@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -42,7 +44,7 @@ private const val DAY = 86_400_000L
 @Composable
 fun PlanScreen(state: SpendUiState, viewModel: SpendViewModel, modifier: Modifier = Modifier) {
     val now = System.currentTimeMillis()
-    val month = YearMonth.now()
+    val month = BillingCycle.current()
     val budgetStatuses = remember(state.budgets, state.transactions) { BudgetMath.statuses(state.budgets, state.transactions, month) }
     val recurring = remember(state.transactions) { RecurringDetector.detect(state.transactions, now) }
     val accounts = remember(state.transactions) { AccountsAnalyzer.summarize(state.transactions) }
@@ -59,53 +61,68 @@ fun PlanScreen(state: SpendUiState, viewModel: SpendViewModel, modifier: Modifie
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // ── Net worth ──────────────────────────────────────────────────────
+        item { NetWorthSection(state, viewModel) }
+
         // ── Budgets ────────────────────────────────────────────────────────
         item {
-            SectionHeader("Budgets · ${month.month.name.lowercase().replaceFirstChar { it.uppercase() }}", Icons.Rounded.Savings,
-                action = "Add" to { showNewBudget = true })
+            SectionHeader(tr("Budgets · %1\$s", BillingCycle.label(month, "MMMM")), Icons.Rounded.Savings,
+                action = tr("Add") to { showNewBudget = true })
         }
+        item { OverallBudgetCard(state, viewModel) }
         if (budgetStatuses.isEmpty()) {
-            item { EmptyHint("Set a monthly limit for a category (like Food ₹5,000). You'll get a notification at 80% and 100%.") }
+            item { EmptyHint(tr("Set a monthly limit for a category (like Food ₹5,000). You'll get a notification at 80% and 100%.")) }
         }
         items(budgetStatuses, key = { "b_${it.category}" }) { s ->
             BudgetRow(s, onClick = { budgetDialogFor = s.category })
         }
 
         // ── Upcoming bills ─────────────────────────────────────────────────
-        item { SectionHeader("Upcoming bills", Icons.Rounded.EventNote) }
+        item { SectionHeader(tr("Upcoming bills"), Icons.Rounded.EventNote) }
         if (openBills.isEmpty() && upcomingRecurring.isEmpty()) {
-            item { EmptyHint("Credit card statements and repeating payments (rent, EMIs, subscriptions) found in your SMS will show up here with reminders.") }
+            item { EmptyHint(tr("Credit card statements and repeating payments (rent, EMIs, subscriptions) found in your SMS will show up here with reminders.")) }
         }
         items(openBills, key = { "cb_${it.id}" }) { bill ->
             CardBillRow(bill, now, onPaid = { viewModel.setCardBillPaid(bill.id, true) }, onDelete = { viewModel.deleteCardBill(bill.id) })
         }
         items(upcomingRecurring, key = { "ur_${it.merchant}" }) { r -> RecurringRow(r, now, upcoming = true) }
 
+        // ── Scheduled entries ──────────────────────────────────────────────
+        item { ScheduledSection(state, viewModel) }
+
         // ── Subscriptions ──────────────────────────────────────────────────
         if (recurring.isNotEmpty()) {
             item {
                 val monthlyCost = recurring.sumOf { r -> r.typicalAmountPaise * 30 / r.intervalDays.coerceAtLeast(1) }
-                SectionHeader("Subscriptions & repeating payments", Icons.Rounded.Autorenew,
-                    subtitle = "About ₹${formatMoney(monthlyCost)} a month in total")
+                SectionHeader(tr("Subscriptions & repeating payments"), Icons.Rounded.Autorenew,
+                    subtitle = tr("About ₹%1\$s a month in total", formatMoney(monthlyCost)))
             }
             items(recurring, key = { "r_${it.merchant}" }) { r -> RecurringRow(r, now, upcoming = false) }
         }
 
+        // ── Lent & borrowed, loans ─────────────────────────────────────────
+        item { IouSection(state, viewModel) }
+        item { LoansSection(state, viewModel) }
+
         // ── Goals ──────────────────────────────────────────────────────────
-        item { SectionHeader("Savings goals", Icons.Rounded.Flag, action = "New" to { showNewGoal = true }) }
+        item { SectionHeader(tr("Savings goals"), Icons.Rounded.Flag, action = tr("New") to { showNewGoal = true }) }
         if (state.goals.isEmpty()) {
-            item { EmptyHint("Saving for something? Add a goal like \"Goa trip ₹30,000 by March\" and track it here.") }
+            item { EmptyHint(tr("Saving for something? Add a goal like \"Goa trip ₹30,000 by March\" and track it here.")) }
         }
         items(state.goals, key = { "g_${it.id}" }) { goal ->
             GoalRow(goal, onAdd = { addMoneyGoal = goal }, onDelete = { viewModel.deleteGoal(goal.id) })
         }
 
+        // ── Cash wallet ────────────────────────────────────────────────────
+        item { SectionHeader(tr("Cash wallet"), Icons.Rounded.Payments) }
+        item { CashWalletCard(state) }
+
         // ── Accounts ───────────────────────────────────────────────────────
         item {
-            SectionHeader("Accounts", Icons.Rounded.AccountBalance,
-                subtitle = "Grouped from bank SMS. Balance is the latest one your bank reported.")
+            SectionHeader(tr("Accounts"), Icons.Rounded.AccountBalance,
+                subtitle = tr("Grouped from bank SMS. Balance is the latest one your bank reported."))
         }
-        if (accounts.isEmpty()) item { EmptyHint("Import SMS to see your bank accounts and cards.") }
+        if (accounts.isEmpty()) item { EmptyHint(tr("Import SMS to see your bank accounts and cards.")) }
         items(accounts, key = { it.key }) { a -> AccountRow(a) }
     }
 
@@ -126,8 +143,8 @@ fun PlanScreen(state: SpendUiState, viewModel: SpendViewModel, modifier: Modifie
     }
     addMoneyGoal?.let { goal ->
         AmountDialog(
-            title = "Update \"${goal.name}\"",
-            hint = "Amount to add (use − to withdraw)",
+            title = tr("Update \"%1\$s\"", goal.name),
+            hint = tr("Amount to add (use − to withdraw)"),
             onDismiss = { addMoneyGoal = null },
             onSave = { viewModel.addToGoal(goal, it); addMoneyGoal = null }
         )
@@ -135,7 +152,7 @@ fun PlanScreen(state: SpendUiState, viewModel: SpendViewModel, modifier: Modifie
 }
 
 @Composable
-private fun SectionHeader(
+internal fun SectionHeader(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     subtitle: String? = null,
@@ -159,7 +176,7 @@ private fun SectionHeader(
 }
 
 @Composable
-private fun EmptyHint(text: String) {
+internal fun EmptyHint(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
@@ -172,8 +189,8 @@ private fun EmptyHint(text: String) {
 }
 
 @Composable
-private fun PlanCard(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Card(
+internal fun PlanCard(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
         modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
@@ -192,7 +209,7 @@ private fun BudgetRow(s: BudgetStatus, onClick: () -> Unit) {
             Icon(getCategoryIcon(s.category), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
             Text(s.category.label(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text("₹${formatMoney(s.spentPaise)} / ₹${formatMoney(s.limitPaise)}", style = MaterialTheme.typography.bodyMedium)
+            Text(tr("₹%1\$s / ₹%2\$s", formatMoney(s.spentPaise), formatMoney(s.limitPaise)), style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(Modifier.height(8.dp))
         LinearProgressIndicator(
@@ -202,10 +219,10 @@ private fun BudgetRow(s: BudgetStatus, onClick: () -> Unit) {
             trackColor = color.copy(alpha = 0.15f)
         )
         Spacer(Modifier.height(6.dp))
-        val daysLeft = YearMonth.now().lengthOfMonth() - LocalDate.now().dayOfMonth + 1
+        val daysLeft = BillingCycle.daysLeft()
         Text(
-            if (s.remainingPaise >= 0) "₹${formatMoney(s.remainingPaise)} left · about ₹${formatMoney(s.remainingPaise / daysLeft)} a day for $daysLeft days"
-            else "Over by ₹${formatMoney(-s.remainingPaise)}",
+            if (s.remainingPaise >= 0) tr("₹%1\$s left · about ₹%2\$s a day for %3\$s days", formatMoney(s.remainingPaise), formatMoney(s.remainingPaise / daysLeft), daysLeft)
+            else tr("Over by ₹%1\$s", formatMoney(-s.remainingPaise)),
             style = MaterialTheme.typography.bodySmall,
             color = if (s.remainingPaise >= 0) MaterialTheme.colorScheme.onSurfaceVariant else OverRed
         )
@@ -224,19 +241,19 @@ private fun CardBillRow(bill: CardBill, now: Long, onPaid: () -> Unit, onDelete:
                 Text(bill.cardLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     when {
-                        days < 0 -> "Overdue since ${formatShortDate(bill.dueDate)}"
-                        days == 0 -> "Due today"
-                        else -> "Due ${formatShortDate(bill.dueDate)} · in $days day${if (days > 1) "s" else ""}"
+                        days < 0 -> tr("Overdue since %1\$s", formatShortDate(bill.dueDate))
+                        days == 0 -> tr("Due today")
+                        else -> tr("Due %1\$s · in %2\$s day%3\$s", formatShortDate(bill.dueDate), days, if (days > 1) "s" else "")
                     },
                     style = MaterialTheme.typography.bodySmall, color = color
                 )
-                bill.minDuePaise?.let { Text("Minimum due ₹${formatMoney(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                bill.minDuePaise?.let { Text(tr("Minimum due ₹%1\$s", formatMoney(it)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             Text("₹${formatMoney(bill.amountDuePaise)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onDelete) { Text("Dismiss") }
-            TextButton(onClick = onPaid) { Text("Mark paid") }
+            TextButton(onClick = onDelete) { Text(tr("Dismiss")) }
+            TextButton(onClick = onPaid) { Text(tr("Mark paid")) }
         }
     }
 }
@@ -251,8 +268,8 @@ private fun RecurringRow(r: RecurringPayment, now: Long, upcoming: Boolean) {
                 Text(r.merchant, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val days = Math.floorDiv(r.nextExpectedAt - now, DAY).toInt()
                 Text(
-                    if (upcoming) (if (days <= 0) "Expected today" else "Expected ${formatShortDate(r.nextExpectedAt)} · in $days day${if (days > 1) "s" else ""}")
-                    else "${r.frequencyLabel} · last paid ${formatShortDate(r.lastPaidAt)} · ${r.occurrences} payments",
+                    if (upcoming) (if (days <= 0) tr("Expected today") else tr("Expected %1\$s · in %2\$s day%3\$s", formatShortDate(r.nextExpectedAt), days, if (days > 1) "s" else ""))
+                    else tr("%1\$s · last paid %2\$s · %3\$s payments", r.frequencyLabel, formatShortDate(r.lastPaidAt), r.occurrences),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -275,8 +292,8 @@ private fun GoalRow(goal: Goal, onAdd: () -> Unit, onDelete: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(goal.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "₹${formatMoney(goal.savedPaise)} of ₹${formatMoney(goal.targetPaise)}" +
-                        (goal.deadline?.let { " · by ${formatShortDate(it)}" } ?: ""),
+                    tr("₹%1\$s of ₹%2\$s", formatMoney(goal.savedPaise), formatMoney(goal.targetPaise)) +
+                        (goal.deadline?.let { tr(" · by %1\$s", formatShortDate(it)) } ?: ""),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -290,23 +307,23 @@ private fun GoalRow(goal: Goal, onAdd: () -> Unit, onDelete: () -> Unit) {
         )
         val monthly = GoalMath.monthlyNeeded(goal.targetPaise, goal.savedPaise, goal.deadline)
         if (fraction >= 1f) {
-            Spacer(Modifier.height(6.dp)); Text("Goal reached 🎉", style = MaterialTheme.typography.bodySmall, color = OkGreen)
+            Spacer(Modifier.height(6.dp)); Text(tr("Goal reached 🎉"), style = MaterialTheme.typography.bodySmall, color = OkGreen)
         } else if (monthly != null) {
             Spacer(Modifier.height(6.dp))
-            Text("Save about ₹${formatMoney(monthly)} a month to get there on time", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("Save about ₹%1\$s a month to get there on time", formatMoney(monthly)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { confirmDelete = true }) { Text("Delete") }
-            TextButton(onClick = onAdd) { Text("Add money") }
+            TextButton(onClick = { confirmDelete = true }) { Text(tr("Delete")) }
+            TextButton(onClick = onAdd) { Text(tr("Add money")) }
         }
     }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete goal?") },
-            text = { Text("\"${goal.name}\" and its progress will be removed.") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } }
+            title = { Text(tr("Delete goal?")) },
+            text = { Text(tr("\"%1\$s\" and its progress will be removed.", goal.name)) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Delete")) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel")) } }
         )
     }
 }
@@ -320,17 +337,86 @@ private fun AccountRow(a: AccountSummary) {
             Column(Modifier.weight(1f)) {
                 Text(a.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "${a.txnCount} transactions · out ₹${formatMoney(a.spentPaise)} · in ₹${formatMoney(a.receivedPaise)}",
+                    tr("%1\$s transactions · out ₹%2\$s · in ₹%3\$s", a.txnCount, formatMoney(a.spentPaise), formatMoney(a.receivedPaise)),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (a.balancePaise != null) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text("₹${formatMoney(a.balancePaise)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    a.balanceAt?.let { Text("as of ${formatShortDate(it)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    a.balanceAt?.let { Text(tr("as of %1\$s", formatShortDate(it)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }
+    }
+}
+
+/**
+ * Cash in hand = ATM withdrawals + cash received − cash spent, plus a correction the user
+ * can set when the app's number doesn't match what's in their wallet.
+ */
+@Composable
+private fun CashWalletCard(state: SpendUiState) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("spendix_prefs", android.content.Context.MODE_PRIVATE) }
+    var adjustPaise by remember { mutableStateOf(prefs.getLong("cash_adjust_paise", 0L)) }
+    var showAdjust by remember { mutableStateOf(false) }
+    val all = remember(state.transactions) { CashWallet.summarize(state.transactions) }
+    val cycle = BillingCycle.current()
+    val thisCycle = remember(state.transactions) { CashWallet.summarize(state.transactions.filter { it.yearMonth() == cycle }) }
+    val balance = all.balancePaise + adjustPaise
+
+    PlanCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("Cash in hand"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    (if (balance < 0) "−₹" else "₹") + formatMoney(kotlin.math.abs(balance)),
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold
+                )
+            }
+            TextButton(onClick = { showAdjust = true }) { Text(tr("Adjust")) }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            tr("This month: withdrew ₹%1\$s · spent ₹%2\$s in cash", formatMoney(thisCycle.withdrawnPaise), formatMoney(thisCycle.spentPaise)),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            tr("ATM withdrawals aren't counted as spending. Add cash expenses with \"Paid with: Cash\" so they come out of this wallet."),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (balance < 0) {
+            Text(
+                tr("Negative balance usually means cash you had before using Spendix. Tap Adjust to set the real amount."),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error
+            )
+        }
+    }
+
+    if (showAdjust) {
+        var text by remember { mutableStateOf((balance.coerceAtLeast(0) / 100).toString()) }
+        AlertDialog(
+            onDismissRequest = { showAdjust = false },
+            title = { Text(tr("Cash in your wallet now")) },
+            text = {
+                OutlinedTextField(
+                    value = text, onValueChange = { text = it.filter(Char::isDigit) },
+                    prefix = { Text("₹") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    text.toLongOrNull()?.let { actual ->
+                        adjustPaise = actual * 100 - all.balancePaise
+                        prefs.edit().putLong("cash_adjust_paise", adjustPaise).apply()
+                    }
+                    showAdjust = false
+                }) { Text(tr("Save")) }
+            },
+            dismissButton = { TextButton(onClick = { showAdjust = false }) { Text(tr("Cancel")) } }
+        )
     }
 }
 
@@ -352,12 +438,12 @@ private fun BudgetDialog(
     var expanded by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initialCategory == null) "New budget" else "Edit budget") },
+        title = { Text(if (initialCategory == null) tr("New budget") else tr("Edit budget")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (initialCategory == null) expanded = !expanded }) {
                     OutlinedTextField(
-                        value = category.label(), onValueChange = {}, readOnly = true, label = { Text("Category") },
+                        value = category.label(), onValueChange = {}, readOnly = true, label = { Text(tr("Category")) },
                         trailingIcon = { if (initialCategory == null) ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                         modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                     )
@@ -367,19 +453,19 @@ private fun BudgetDialog(
                 }
                 OutlinedTextField(
                     value = amount, onValueChange = { amount = it }, singleLine = true,
-                    label = { Text("Monthly limit (₹)") },
+                    label = { Text(tr("Monthly limit (₹)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(category, amount) }, enabled = amount.replace(",", "").toBigDecimalOrNull()?.signum() == 1) { Text("Save") }
+            TextButton(onClick = { onSave(category, amount) }, enabled = amount.replace(",", "").toBigDecimalOrNull()?.signum() == 1) { Text(tr("Save")) }
         },
         dismissButton = {
             Row {
-                if (onDelete != null) TextButton(onClick = onDelete) { Text("Remove", color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                if (onDelete != null) TextButton(onClick = onDelete) { Text(tr("Remove"), color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text(tr("Cancel")) }
             }
         }
     )
@@ -394,15 +480,15 @@ private fun GoalDialog(onDismiss: () -> Unit, onSave: (Goal) -> Unit) {
     val targetPaise = target.replace(",", "").toBigDecimalOrNull()?.movePointRight(2)?.toLong()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New savings goal") },
+        title = { Text(tr("New savings goal")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("What for? (e.g. Goa trip)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(target, { target = it }, label = { Text("Target amount (₹)") }, singleLine = true,
+                OutlinedTextField(name, { name = it }, label = { Text(tr("What for? (e.g. Goa trip)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(target, { target = it }, label = { Text(tr("Target amount (₹)")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(saved, { saved = it }, label = { Text("Already saved (₹, optional)") }, singleLine = true,
+                OutlinedTextField(saved, { saved = it }, label = { Text(tr("Already saved (₹, optional)")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(months, { months = it.filter(Char::isDigit) }, label = { Text("In how many months? (optional)") }, singleLine = true,
+                OutlinedTextField(months, { months = it.filter(Char::isDigit) }, label = { Text(tr("In how many months? (optional)")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
             }
         },
@@ -419,9 +505,9 @@ private fun GoalDialog(onDismiss: () -> Unit, onSave: (Goal) -> Unit) {
                         deadline = deadline
                     ))
                 }
-            ) { Text("Create") }
+            ) { Text(tr("Create")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } }
     )
 }
 
@@ -435,7 +521,7 @@ private fun AmountDialog(title: String, hint: String, onDismiss: () -> Unit, onS
             OutlinedTextField(amount, { amount = it }, label = { Text(hint) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text), modifier = Modifier.fillMaxWidth())
         },
-        confirmButton = { TextButton(onClick = { onSave(amount.replace("−", "-")) }, enabled = amount.replace("−", "-").replace(",", "").toBigDecimalOrNull() != null) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        confirmButton = { TextButton(onClick = { onSave(amount.replace("−", "-")) }, enabled = amount.replace("−", "-").replace(",", "").toBigDecimalOrNull() != null) { Text(tr("Save")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } }
     )
 }
