@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.components
 
+import com.smartspend.ai.i18n.tr
+
 import com.smartspend.ai.data.Category
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -21,9 +23,15 @@ fun formatShortDate(time: Long): String {
     return SimpleDateFormat("d MMM", Locale("en", "IN")).format(Date(time))
 }
 
-fun Category.label(): String {
-    return name.lowercase().replaceFirstChar { it.titlecase() }
-}
+fun Category.label(): String = tr(
+    when (this) {
+        Category.PERSONAL_CARE -> "Personal care"
+        Category.LOAN_EMI -> "Loans & EMI"
+        Category.FEES -> "Fees & charges"
+        Category.GIFTS -> "Gifts & donations"
+        else -> name.lowercase().replaceFirstChar { it.titlecase() }
+    }
+)
 
 /** "USD 25.50" for transactions entered in a foreign currency, else null. */
 fun formatOriginalAmount(t: com.smartspend.ai.data.Transaction): String? {
