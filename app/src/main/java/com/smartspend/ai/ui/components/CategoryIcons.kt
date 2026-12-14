@@ -19,5 +19,16 @@ fun getCategoryIcon(category: Category): ImageVector = when (category) {
     Category.TRANSFER -> Icons.Rounded.SwapHoriz
     Category.INCOME -> Icons.Rounded.AccountBalanceWallet
     Category.REFUND -> Icons.Rounded.Replay
+    Category.FUEL -> Icons.Rounded.LocalGasStation
+    Category.RENT -> Icons.Rounded.House
+    Category.SUBSCRIPTIONS -> Icons.Rounded.Autorenew
+    Category.PERSONAL_CARE -> Icons.Rounded.ContentCut
+    Category.EDUCATION -> Icons.Rounded.School
+    Category.HOUSEHOLD -> Icons.Rounded.Chair
+    Category.INSURANCE -> Icons.Rounded.Shield
+    Category.LOAN_EMI -> Icons.Rounded.CreditScore
+    Category.FEES -> Icons.Rounded.RequestQuote
+    Category.TAXES -> Icons.Rounded.AccountBalance
+    Category.GIFTS -> Icons.Rounded.CardGiftcard
     Category.OTHER -> Icons.Rounded.Category
 }
