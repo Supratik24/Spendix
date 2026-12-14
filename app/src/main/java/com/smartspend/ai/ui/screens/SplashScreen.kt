@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
@@ -52,7 +54,7 @@ fun SplashScreen(onSplashFinished: () -> Unit) {
         ) {
             Image(
                 painter = androidx.compose.ui.res.painterResource(id = com.smartspend.ai.R.drawable.ic_spendix_logo_splash),
-                contentDescription = "App Logo",
+                contentDescription = tr("App Logo"),
                 contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                 modifier = Modifier.size(200.dp).clip(androidx.compose.foundation.shape.CircleShape)
             )
