@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch-screen logo: transparent, sized to sit inside Android's 160dp icon circle -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/spendix_mark"
+    android:inset="29%" />
