@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">Today\'s and this month\'s spending, with a quick add button</string>
+    <string name="shortcut_add_short">Add expense</string>
+    <string name="shortcut_add_long">Add an expense</string>
+    <string name="shortcut_scan_short">Scan SMS</string>
+    <string name="shortcut_scan_long">Scan SMS for new transactions</string>
 </resources>
