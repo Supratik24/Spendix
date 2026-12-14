@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">आज और इस महीने का खर्च, जल्दी जोड़ने के बटन के साथ</string>
+    <string name="shortcut_add_short">खर्च जोड़ें</string>
+    <string name="shortcut_add_long">नया खर्च जोड़ें</string>
+    <string name="shortcut_scan_short">SMS स्कैन</string>
+    <string name="shortcut_scan_long">नए लेन-देन के लिए SMS स्कैन करें</string>
+</resources>
