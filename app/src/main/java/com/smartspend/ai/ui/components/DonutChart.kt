@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.components
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
@@ -173,14 +175,14 @@ fun DonutChart(
                         fontSize = 15.sp
                     )
                     Text(
-                        text = "$percentage% of total",
+                        text = tr("%1\$s%% of total", percentage),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary,
                         fontSize = 10.sp
                     )
                 } else {
                     Text(
-                        text = "TOTAL SPENT",
+                        text = tr("TOTAL SPENT"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary,
                         fontWeight = FontWeight.SemiBold,
@@ -194,7 +196,7 @@ fun DonutChart(
                         fontSize = 16.sp
                     )
                     Text(
-                        text = "${data.size} categories",
+                        text = tr("%1\$s categories", data.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontSize = 10.sp
