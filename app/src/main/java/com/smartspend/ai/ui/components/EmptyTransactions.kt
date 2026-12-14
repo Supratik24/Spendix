@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.components
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -17,7 +19,7 @@ fun EmptyTransactions(
     isFiltered: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = modifier.fillMaxWidth()
@@ -34,12 +36,12 @@ fun EmptyTransactions(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = if (isFiltered) "No matching transactions" else "No transactions this month",
+                text = if (isFiltered) tr("No matching transactions") else tr("No transactions this month"),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                text = if (isFiltered) "Try adjusting your search or category filter." else "Enable SMS tracking or add a transaction manually.",
+                text = if (isFiltered) tr("Try adjusting your search or category filter.") else tr("Enable SMS tracking or add a transaction manually."),
                 color = MaterialTheme.colorScheme.secondary,
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
