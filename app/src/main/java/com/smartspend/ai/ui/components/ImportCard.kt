@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.components
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -19,7 +21,7 @@ fun ImportCard(
     onEnable: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
@@ -39,28 +41,28 @@ fun ImportCard(
             Column(Modifier.weight(1f)) {
                 when (status) {
                     ImportStatus.Idle -> {
-                        Text("Turn on automatic tracking", fontWeight = FontWeight.Bold)
-                        Text("Financial SMS stays on this device.", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("Turn on automatic tracking"), fontWeight = FontWeight.Bold)
+                        Text(tr("Financial SMS stays on this device."), style = MaterialTheme.typography.bodySmall)
                     }
                     ImportStatus.Importing -> {
-                        Text("Importing your transactions…", fontWeight = FontWeight.Bold)
+                        Text(tr("Importing your transactions…"), fontWeight = FontWeight.Bold)
                         LinearProgressIndicator(
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
                     is ImportStatus.Complete -> {
-                        Text("Automatic tracking is ready", fontWeight = FontWeight.Bold)
+                        Text(tr("Automatic tracking is ready"), fontWeight = FontWeight.Bold)
                         Text(
                             buildString {
-                                append("${status.found} new transaction${if (status.found == 1) "" else "s"} imported.")
-                                if (status.merged > 0) append(" ${status.merged} duplicate${if (status.merged == 1) "" else "s"} merged.")
+                                append(tr("%1\$s new transaction%2\$s imported.", status.found, if (status.found == 1) "" else "s"))
+                                if (status.merged > 0) append(tr(" %1\$s duplicate%2\$s merged.", status.merged, if (status.merged == 1) "" else "s"))
                             },
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
                     is ImportStatus.Failed -> {
-                        Text("Automatic tracking needs attention", fontWeight = FontWeight.Bold)
+                        Text(tr("Automatic tracking needs attention"), fontWeight = FontWeight.Bold)
                         Text(status.message, style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -68,7 +70,7 @@ fun ImportCard(
             if (status !is ImportStatus.Importing) {
                 TextButton(onClick = onEnable) {
                     Text(
-                        text = if (status is ImportStatus.Complete) "Sync" else "Enable",
+                        text = if (status is ImportStatus.Complete) tr("Sync") else tr("Enable"),
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
