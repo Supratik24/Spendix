@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.components
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -20,7 +22,7 @@ fun InsightCard(
     val topCategory = spendingByCategory.firstOrNull() ?: return
     val (category, amount) = topCategory
 
-    Card(
+    Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f)
@@ -38,7 +40,7 @@ fun InsightCard(
             )
             Spacer(Modifier.width(12.dp))
             Text(
-                text = "Top spending: ${category.label()} (${formatMoney(amount)})",
+                text = tr("Top spending: %1\$s (%2\$s)", category.label(), formatMoney(amount)),
                 fontWeight = FontWeight.Medium,
                 style = MaterialTheme.typography.bodyMedium
             )
