@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -91,21 +93,21 @@ fun CreditCategoriesScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Credit categories") },
+                title = { Text(tr("Credit categories")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Back"))
                     }
                 },
                 actions = {
                     IconButton(onClick = { showAddDialog = true }) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Add Category")
+                        Icon(Icons.Rounded.Add, contentDescription = tr("Add Category"))
                     }
                 }
             )
         }
     ) { innerPadding ->
-        Card(
+        Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
             modifier = Modifier
                 .padding(innerPadding)
                 .padding(16.dp)
@@ -153,7 +155,7 @@ fun CreditCategoriesScreen(
                                 showEditDialog = category
                                 editCategoryName = category.name
                             }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Rounded.Edit, contentDescription = tr("Edit"), tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -165,17 +167,17 @@ fun CreditCategoriesScreen(
         if (showAddDialog) {
             AlertDialog(
                 onDismissRequest = { showAddDialog = false },
-                title = { Text("Add Category") },
+                title = { Text(tr("Add Category")) },
                 text = {
                     Column {
                         OutlinedTextField(
                             value = newCategoryName,
                             onValueChange = { newCategoryName = it },
-                            label = { Text("Category Name") },
+                            label = { Text(tr("Category Name")) },
                             singleLine = true
                         )
                         Spacer(modifier = Modifier.height(16.dp))
-                        Text("Color", style = MaterialTheme.typography.labelLarge)
+                        Text(tr("Color"), style = MaterialTheme.typography.labelLarge)
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             availableColors.take(4).forEach { colorHex ->
@@ -225,12 +227,12 @@ fun CreditCategoriesScreen(
                         }
                         showAddDialog = false
                     }) {
-                        Text("Add")
+                        Text(tr("Add"))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showAddDialog = false }) {
-                        Text("Cancel")
+                        Text(tr("Cancel"))
                     }
                 }
             )
@@ -240,12 +242,12 @@ fun CreditCategoriesScreen(
             val oldName = showEditDialog!!.name
             AlertDialog(
                 onDismissRequest = { showEditDialog = null },
-                title = { Text("Edit Category") },
+                title = { Text(tr("Edit Category")) },
                 text = {
                     OutlinedTextField(
                         value = editCategoryName,
                         onValueChange = { editCategoryName = it },
-                        label = { Text("Category Name") },
+                        label = { Text(tr("Category Name")) },
                         singleLine = true
                     )
                 },
@@ -264,7 +266,7 @@ fun CreditCategoriesScreen(
                         }
                         showEditDialog = null
                     }) {
-                        Text("Save")
+                        Text(tr("Save"))
                     }
                 },
                 dismissButton = {
@@ -277,11 +279,11 @@ fun CreditCategoriesScreen(
                             customCategoriesStr = newList
                             showEditDialog = null
                         }) {
-                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                            Text(tr("Delete"), color = MaterialTheme.colorScheme.error)
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         TextButton(onClick = { showEditDialog = null }) {
-                            Text("Cancel")
+                            Text(tr("Cancel"))
                         }
                     }
                 }
