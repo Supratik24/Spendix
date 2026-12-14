@@ -5,6 +5,7 @@ import com.smartspend.ai.data.Category
 import com.smartspend.ai.data.Transaction
 import com.smartspend.ai.data.TransactionType
 import com.smartspend.ai.data.parseSplitInfo
+import com.smartspend.ai.data.SplitEntry
 import com.smartspend.ai.data.isSpend
 import java.time.Instant
 import java.time.YearMonth
@@ -209,13 +210,75 @@ object SettleUp {
         val map = linkedMapOf<String, PersonBalance>()
         txns.forEach { t ->
             parseSplitInfo(t.splitInfo).filter { !it.settled }.forEach { s ->
-                val cur = map[s.name] ?: PersonBalance(s.name, 0, 0, 0)
-                map[s.name] = if (t.type == TransactionType.DEBIT)
+                val k = SplitGroups.norm(s.name)
+                val cur = map[k] ?: PersonBalance(s.name.trim(), 0, 0, 0)
+                map[k] = if (t.type == TransactionType.DEBIT)
                     cur.copy(owesYouPaise = cur.owesYouPaise + s.amountPaise, openItems = cur.openItems + 1)
                 else cur.copy(youOwePaise = cur.youOwePaise + s.amountPaise, openItems = cur.openItems + 1)
             }
         }
         return map.values.filter { it.netPaise != 0L || it.openItems > 0 }.sortedByDescending { abs(it.netPaise) }
+    }
+}
+
+// ─── Split groups: the same people, split with again, stay together ─────────
+
+/** One group = everyone a set of transactions was split with (e.g. "Rahul" or "Rahul, Priya"). */
+data class SplitGroup(
+    val key: String,
+    val names: List<String>,
+    /** Newest first. */
+    val transactions: List<Transaction>,
+    val owesYouPaise: Long,
+    val youOwePaise: Long,
+    val sharedTotalPaise: Long,
+    val lastAt: Long,
+) {
+    val netPaise: Long get() = owesYouPaise - youOwePaise
+    val openCount: Int get() = transactions.count { t -> parseSplitInfo(t.splitInfo).any { !it.settled } }
+    val settled: Boolean get() = openCount == 0
+}
+
+object SplitGroups {
+    /** How a name is compared: case, extra spaces and dots don't matter. */
+    fun norm(name: String) = name.trim().lowercase().replace(Regex("[\\s.]+"), " ")
+
+    fun keyOf(names: Collection<String>) = names.map(::norm).filter { it.isNotEmpty() }.distinct().sorted().joinToString("|")
+
+    fun build(txns: List<Transaction>): List<SplitGroup> =
+        txns.filter { !it.splitInfo.isNullOrBlank() }
+            .mapNotNull { t -> parseSplitInfo(t.splitInfo).takeIf { it.isNotEmpty() }?.let { keyOf(it.map { e -> e.name }) to t } }
+            .groupBy({ it.first }, { it.second })
+            .map { (key, list) ->
+                val sorted = list.sortedByDescending { it.occurredAt }
+                var get = 0L; var owe = 0L; var shared = 0L
+                sorted.forEach { t ->
+                    parseSplitInfo(t.splitInfo).forEach { e ->
+                        shared += e.amountPaise
+                        if (!e.settled) { if (t.type == TransactionType.DEBIT) get += e.amountPaise else owe += e.amountPaise }
+                    }
+                }
+                // Show names as they were written most recently
+                val names = parseSplitInfo(sorted.first().splitInfo).map { it.name }.sortedBy { norm(it) }
+                SplitGroup(key, names, sorted, get, owe, shared, sorted.first().occurredAt)
+            }
+            // Groups with money still open first, then most recent
+            .sortedWith(compareBy<SplitGroup> { it.settled }.thenByDescending { it.lastAt })
+
+    /**
+     * Rewrites names to how they were already written before ("rahul " → "Rahul"),
+     * so a new split with the same person lands in the same group.
+     */
+    fun canonicalize(entries: List<SplitEntry>, txns: List<Transaction>, exceptId: Long? = null): List<SplitEntry> {
+        val known = HashMap<String, String>()
+        txns.sortedBy { it.occurredAt }.forEach { t ->
+            if (t.id != exceptId) parseSplitInfo(t.splitInfo).forEach { known.putIfAbsent(norm(it.name), it.name) }
+        }
+        val seen = HashSet<String>()
+        return entries.mapNotNull { e ->
+            val n = norm(e.name)
+            if (n.isEmpty() || !seen.add(n)) null else e.copy(name = known[n] ?: e.name.trim())
+        }
     }
 }
 
