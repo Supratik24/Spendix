@@ -11,6 +11,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
         <receiver android:name=".sms.SmsReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS">
             <intent-filter android:priority="999">
@@ -18,6 +19,12 @@
             </intent-filter>
         </receiver>
 
+        <activity android:name=".widget.WidgetConfigActivity" android:exported="true" android:excludeFromRecents="true"
+            android:theme="@style/Theme.SmartSpend">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <receiver android:name=".widget.SpendWidgetProvider" android:exported="false" android:label="Spendix">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
