@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -32,10 +34,10 @@ fun AboutScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("About Spendix") },
+                title = { Text(tr("About Spendix")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Back"))
                     }
                 }
             )
@@ -47,45 +49,45 @@ fun AboutScreen(
                 .fillMaxSize()
         ) {
             AboutRow(
-                title = "Website",
+                title = tr("Website"),
                 icon = Icons.Rounded.Language,
                 onClick = {
-                    dialogTitle = "Website"
-                    dialogText = "Visit our official website for the latest updates, features, and community guides on how to make the most of Spendix.\n\nhttps://www.spendix.app"
+                    dialogTitle = tr("Website")
+                    dialogText = tr("Visit our official website for the latest updates, features, and community guides on how to make the most of Spendix.\n\nhttps://www.spendix.app")
                 }
             )
             
             AboutRow(
-                title = "Terms of Use",
+                title = tr("Terms of Use"),
                 icon = Icons.Rounded.Gavel,
                 onClick = {
-                    dialogTitle = "Terms of Use"
-                    dialogText = "1. ACCEPTANCE OF TERMS\nBy accessing and using Spendix, you accept and agree to be bound by the terms and provision of this agreement.\n\n2. PRIVACY AND DATA SECURITY\nYour use of Spendix is subject to our Privacy Policy. We do not transmit your SMS data to external servers.\n\n3. USER RESPONSIBILITIES\nYou are responsible for maintaining the confidentiality of your account information."
+                    dialogTitle = tr("Terms of Use")
+                    dialogText = tr("1. ACCEPTANCE OF TERMS\nBy accessing and using Spendix, you accept and agree to be bound by the terms and provision of this agreement.\n\n2. PRIVACY AND DATA SECURITY\nYour use of Spendix is subject to our Privacy Policy. We do not transmit your SMS data to external servers.\n\n3. USER RESPONSIBILITIES\nYou are responsible for maintaining the confidentiality of your account information.")
                 }
             )
             
             AboutRow(
-                title = "Privacy Policy",
+                title = tr("Privacy Policy"),
                 icon = Icons.Rounded.Security,
                 onClick = {
-                    dialogTitle = "Privacy Policy"
-                    dialogText = "1. INFORMATION WE COLLECT\nSpendix operates locally on your device. We use an on-device AI engine to parse transactional SMS messages. We do not collect, store, or transmit your financial data to our servers.\n\n2. HOW WE USE YOUR INFORMATION\nThe parsed information is used exclusively to display your expenses, generate summaries, and provide insights within the app.\n\n3. DATA SECURITY\nAll data is stored securely in your device's protected storage."
+                    dialogTitle = tr("Privacy Policy")
+                    dialogText = tr("1. INFORMATION WE COLLECT\nSpendix operates locally on your device. We use an on-device AI engine to parse transactional SMS messages. We do not collect, store, or transmit your financial data to our servers.\n\n2. HOW WE USE YOUR INFORMATION\nThe parsed information is used exclusively to display your expenses, generate summaries, and provide insights within the app.\n\n3. DATA SECURITY\nAll data is stored securely in your device's protected storage.")
                 }
             )
             
             AboutRow(
-                title = "Grievance Redressal Policy",
+                title = tr("Grievance Redressal Policy"),
                 icon = Icons.Rounded.Policy,
                 onClick = {
-                    dialogTitle = "Grievance Redressal Policy"
-                    dialogText = "If you have any complaints, disputes, or issues with our app, please contact our Grievance Officer.\n\nEmail: grievances@spendix.app\nResponse Time: We aim to acknowledge all complaints within 48 hours and resolve them within 14 business days."
+                    dialogTitle = tr("Grievance Redressal Policy")
+                    dialogText = tr("If you have any complaints, disputes, or issues with our app, please contact our Grievance Officer.\n\nEmail: grievances@spendix.app\nResponse Time: We aim to acknowledge all complaints within 48 hours and resolve them within 14 business days.")
                 }
             )
             
             Spacer(modifier = Modifier.weight(1f))
             
             Text(
-                text = "Spendix v1.0.0",
+                text = tr("Spendix v1.0.0"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 32.dp)
@@ -105,7 +107,7 @@ fun AboutScreen(
                 },
                 confirmButton = {
                     TextButton(onClick = { dialogTitle = null }) {
-                        Text("Close")
+                        Text(tr("Close"))
                     }
                 }
             )
@@ -137,7 +139,7 @@ fun AboutRow(title: String, icon: ImageVector, onClick: () -> Unit) {
         )
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
-            contentDescription = "View",
+            contentDescription = tr("View"),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )
