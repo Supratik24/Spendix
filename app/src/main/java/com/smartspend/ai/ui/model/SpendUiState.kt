@@ -1,19 +1,52 @@
 package com.smartspend.ai.ui.model
 
+import com.smartspend.ai.i18n.tr
+
 import com.smartspend.ai.data.Category
 import com.smartspend.ai.data.Transaction
 import com.smartspend.ai.data.TransactionType
 import com.smartspend.ai.data.SplitEntry
 import com.smartspend.ai.data.parseSplitInfo
+import com.smartspend.ai.data.PaymentMode
+import com.smartspend.ai.data.isIncome
+import com.smartspend.ai.data.isSpend
+import com.smartspend.ai.domain.AccountsAnalyzer
+import com.smartspend.ai.domain.BillingCycle
+import com.smartspend.ai.domain.ownSharePaise
+import com.smartspend.ai.domain.yearMonth
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 
 enum class MainTab { TRANSACTIONS, ANALYTICS, PLAN, SPLITS }
 
+enum class SortOrder(private val english: String) {
+    NEWEST("Newest first"), OLDEST("Oldest first"), HIGHEST("Highest amount"), LOWEST("Lowest amount");
+    val label: String get() = tr(english)
+}
+
+/** Extra filters from the filter sheet. Empty sets mean "any". */
+data class AdvancedFilter(
+    val fromDate: java.time.LocalDate? = null,
+    val toDate: java.time.LocalDate? = null,
+    val tags: Set<String> = emptySet(),
+    val accounts: Set<String> = emptySet(),          // AccountSummary.key values
+    val paymentModes: Set<PaymentMode> = emptySet(),
+    val minPaise: Long? = null,
+    val maxPaise: Long? = null,
+    val sort: SortOrder = SortOrder.NEWEST,
+    val showTransfers: Boolean = true
+) {
+    val hasDateRange: Boolean get() = fromDate != null || toDate != null
+    val activeCount: Int get() = listOf(
+        hasDateRange, tags.isNotEmpty(), accounts.isNotEmpty(), paymentModes.isNotEmpty(),
+        minPaise != null || maxPaise != null, sort != SortOrder.NEWEST, !showTransfers
+    ).count { it }
+}
+
 data class SpendUiState(
     val transactions: List<Transaction> = emptyList(),
-    val selectedMonth: YearMonth? = YearMonth.now(), // null = All Time
+    val selectedMonth: YearMonth? = BillingCycle.current(), // null = All Time
     val searchQuery: String = "",
     val selectedCategory: Category? = null,
     val highlightedCategory: Category? = null, // for interactive pie chart focus
@@ -23,85 +56,95 @@ data class SpendUiState(
     val currentTab: MainTab = MainTab.TRANSACTIONS,
     val budgets: List<com.smartspend.ai.data.Budget> = emptyList(),
     val goals: List<com.smartspend.ai.data.Goal> = emptyList(),
-    val cardBills: List<com.smartspend.ai.data.CardBill> = emptyList()
+    val cardBills: List<com.smartspend.ai.data.CardBill> = emptyList(),
+    val advancedFilter: AdvancedFilter = AdvancedFilter(),
+    val selectedIds: Set<Long> = emptySet(),
+    val undoCount: Int = 0, // > 0 while a delete can still be undone
+    val cycleStartDay: Int = 1,
+    val scheduled: List<com.smartspend.ai.data.ScheduledTxn> = emptyList(),
+    val ious: List<com.smartspend.ai.data.Iou> = emptyList(),
+    val loans: List<com.smartspend.ai.data.Loan> = emptyList(),
+    val assets: List<com.smartspend.ai.data.Asset> = emptyList(),
+    val templates: List<com.smartspend.ai.data.QuickTemplate> = emptyList(),
+    val overallBudgetPaise: Long? = null,
+    val budgetRollover: Boolean = false
 ) {
+    val isSelecting: Boolean get() = selectedIds.isNotEmpty()
+
     val availableMonths: List<YearMonth>
         get() {
-            val zone = ZoneId.systemDefault()
-            val months = transactions.map { t ->
-                val date = Instant.ofEpochMilli(t.occurredAt).atZone(zone).toLocalDate()
-                YearMonth.from(date)
-            }.distinct().toMutableList()
-            val current = YearMonth.now()
-            if (!months.contains(current)) {
-                months.add(0, current)
-            }
+            val months = transactions.map { it.yearMonth() }.distinct().toMutableList()
+            val current = BillingCycle.current()
+            if (!months.contains(current)) months.add(0, current)
             return months.sortedDescending()
         }
 
     val monthTransactions: List<Transaction>
         get() {
             val month = selectedMonth ?: return transactions
-            val zone = ZoneId.systemDefault()
-            return transactions.filter { t ->
-                val date = Instant.ofEpochMilli(t.occurredAt).atZone(zone).toLocalDate()
-                YearMonth.from(date) == month
-            }
+            return transactions.filter { it.yearMonth() == month }
         }
 
+    /** The activity list: month (or the filter's date range), search, category and the filter sheet. */
     val filteredTransactions: List<Transaction>
         get() {
-            return monthTransactions.filter { t ->
+            val f = advancedFilter
+            val zone = ZoneId.systemDefault()
+            val base = if (f.hasDateRange) transactions else monthTransactions
+            val accountKeys = if (f.accounts.isEmpty()) emptyMap() else
+                transactions.associate { it.id to AccountsAnalyzer.keyOf(it) }
+            val list = base.filter { t ->
                 val matchesQuery = if (searchQuery.isBlank()) true else {
                     val query = searchQuery.trim().lowercase()
                     (t.merchant?.lowercase()?.contains(query) == true) ||
                             t.category.name.lowercase().contains(query) ||
+                            (t.customCategory?.lowercase()?.contains(query) == true) ||
+                            (t.notes?.lowercase()?.contains(query) == true) ||
                             (t.sender?.lowercase()?.contains(query) == true)
                 }
                 val matchesCategory = (selectedCategory == null || t.category == selectedCategory) &&
                         (highlightedCategory == null || t.category == highlightedCategory)
-                matchesQuery && matchesCategory
+                val date = Instant.ofEpochMilli(t.occurredAt).atZone(zone).toLocalDate()
+                val matchesDate = (f.fromDate == null || !date.isBefore(f.fromDate)) && (f.toDate == null || !date.isAfter(f.toDate))
+                val tags = t.tags?.split(",")?.map { it.trim() }.orEmpty()
+                val matchesTags = f.tags.isEmpty() || tags.any { it in f.tags }
+                val matchesAccount = f.accounts.isEmpty() || accountKeys[t.id] in f.accounts
+                val matchesMode = f.paymentModes.isEmpty() || t.paymentMode in f.paymentModes
+                val matchesAmount = (f.minPaise == null || t.amountPaise >= f.minPaise) && (f.maxPaise == null || t.amountPaise <= f.maxPaise)
+                val matchesTransfer = f.showTransfers || !t.isTransfer
+                matchesQuery && matchesCategory && matchesDate && matchesTags && matchesAccount && matchesMode && matchesAmount && matchesTransfer
+            }
+            return when (f.sort) {
+                SortOrder.NEWEST -> list.sortedByDescending { it.occurredAt }
+                SortOrder.OLDEST -> list.sortedBy { it.occurredAt }
+                SortOrder.HIGHEST -> list.sortedByDescending { it.amountPaise }
+                SortOrder.LOWEST -> list.sortedBy { it.amountPaise }
             }
         }
 
     val expenses: List<Transaction>
-        get() = filteredTransactions.filter { it.type == TransactionType.DEBIT }
+        get() = filteredTransactions.filter { it.isSpend }
 
     val income: List<Transaction>
-        get() = filteredTransactions.filter { it.type == TransactionType.CREDIT }
+        get() = filteredTransactions.filter { it.isIncome }
 
-    // Bank Math (excludes Credit Cards since actual money isn't deducted yet)
+    /** Spending, including credit card spends. Card bill payments and other self-transfers are excluded, so nothing is counted twice. */
     val spentPaise: Long
-        get() = monthTransactions.filter { it.type == TransactionType.DEBIT && !it.isCreditCard }.sumOf { txn ->
-            val splitTotal = parseSplitInfo(txn.splitInfo).sumOf { it.amountPaise }
-            txn.amountPaise - splitTotal
-        }
+        get() = monthTransactions.filter { it.isSpend }.sumOf { it.ownSharePaise() }
 
     val earnedPaise: Long
-        get() = monthTransactions.filter { it.type == TransactionType.CREDIT && !it.isCreditCard }.sumOf { txn ->
-            val splitTotal = parseSplitInfo(txn.splitInfo).sumOf { it.amountPaise }
-            txn.amountPaise - splitTotal
-        }
+        get() = monthTransactions.filter { it.isIncome && !it.isCreditCard }.sumOf { it.ownSharePaise() }
 
     val balancePaise: Long
         get() = earnedPaise - spentPaise
 
-    // Expense Math (includes Credit Cards for pie charts and analytics)
     val totalCategorizedSpend: Long
-        get() = monthTransactions.filter { it.type == TransactionType.DEBIT }.sumOf { txn ->
-            val splitTotal = parseSplitInfo(txn.splitInfo).sumOf { it.amountPaise }
-            txn.amountPaise - splitTotal
-        }
+        get() = spentPaise
 
     val spendingByCategory: List<Pair<Category, Long>>
-        get() = monthTransactions.filter { it.type == TransactionType.DEBIT }
+        get() = monthTransactions.filter { it.isSpend }
             .groupBy { it.category }
-            .mapValues { entry -> 
-                entry.value.sumOf { txn ->
-                    val splitTotal = parseSplitInfo(txn.splitInfo).sumOf { it.amountPaise }
-                    txn.amountPaise - splitTotal
-                }
-            }
+            .mapValues { entry -> entry.value.sumOf { it.ownSharePaise() } }
             .toList()
             .sortedByDescending { it.second }
 }
