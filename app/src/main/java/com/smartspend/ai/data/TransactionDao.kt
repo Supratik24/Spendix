@@ -26,6 +26,9 @@ interface TransactionDao {
     @Query("SELECT refId FROM transactions WHERE refId IS NOT NULL AND source = 'SMS'")
     suspend fun getAllSmsRefIds(): List<String>
 
+    @Query("UPDATE transactions SET merchant = :merchant WHERE id = :id")
+    suspend fun updateMerchant(id: Long, merchant: String?)
+
     @Query("UPDATE transactions SET category = :category, customCategory = :customCategory, type = :type WHERE id = :id")
     suspend fun updateCategory(id: Long, category: Category, customCategory: String? = null, type: TransactionType)
 
@@ -132,4 +135,7 @@ interface TransactionDao {
 
     @Query("DELETE FROM transactions WHERE id IN (:ids)")
     suspend fun deleteMany(ids: List<Long>)
+
+    @Query("DELETE FROM transactions WHERE fingerprint LIKE :pattern")
+    suspend fun deleteByFingerprintPrefix(pattern: String)
 }
