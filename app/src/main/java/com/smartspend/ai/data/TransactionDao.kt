@@ -38,6 +38,21 @@ interface TransactionDao {
     @Query("UPDATE transactions SET splitInfo = :splitInfo WHERE id = :id")
     suspend fun updateSplitInfo(id: Long, splitInfo: String?)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(transactions: List<Transaction>): List<Long>
+
+    @Query("UPDATE transactions SET isTransfer = :isTransfer, transferManual = :manual WHERE id IN (:ids)")
+    suspend fun updateTransfer(ids: List<Long>, isTransfer: Boolean, manual: Boolean)
+
+    @Query("UPDATE transactions SET paymentMode = :mode WHERE id = :id")
+    suspend fun updatePaymentMode(id: Long, mode: PaymentMode?)
+
+    @Query("UPDATE transactions SET category = :category, customCategory = :customCategory WHERE id IN (:ids)")
+    suspend fun updateCategoryMany(ids: List<Long>, category: Category, customCategory: String?)
+
+    @Query("SELECT * FROM transactions WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<Long>): List<Transaction>
+
     @Query("UPDATE transactions SET receiptPath = :path WHERE id = :id")
     suspend fun updateReceipt(id: Long, path: String?)
 
