@@ -1,15 +1,20 @@
 package com.smartspend.ai.data
 
-class TransactionRepository(private val dao: TransactionDao, val planning: PlanningDao) {
+class TransactionRepository(private val dao: TransactionDao, val planning: PlanningDao, val money: MoneyDao, private val deleted: DeletedTransactionDao) {
     val transactions = dao.observeAll()
     val budgets = planning.observeBudgets()
     val goals = planning.observeGoals()
     val cardBills = planning.observeCardBills()
+    val scheduled = money.observeScheduled()
+    val ious = money.observeIous()
+    val loans = money.observeLoans()
+    val assets = money.observeAssets()
+    val templates = money.observeTemplates()
 
     companion object {
         fun from(context: android.content.Context): TransactionRepository {
             val db = SmartSpendDatabase.get(context)
-            return TransactionRepository(db.transactions(), db.planning())
+            return TransactionRepository(db.transactions(), db.planning(), db.money(), db.deleted())
         }
     }
 
@@ -24,6 +29,120 @@ class TransactionRepository(private val dao: TransactionDao, val planning: Plann
         planning.upsertRule(MerchantRule(key, category, customCategory))
     }
     suspend fun updateReceipt(id: Long, path: String?) = dao.updateReceipt(id, path)
+
+    /** Saves a hand-entered transaction (also used by templates and scheduled entries). */
+    suspend fun addManual(
+        amountPaise: Long, type: TransactionType, category: Category, merchant: String?,
+        customCategory: String? = null, paymentMode: PaymentMode = PaymentMode.CASH,
+        occurredAt: Long = System.currentTimeMillis(), fingerprint: String? = null,
+        originalCurrency: String? = null, originalAmountMinor: Long? = null, notes: String? = null
+    ): Long = dao.insert(
+        Transaction(
+            amountPaise = amountPaise, type = type, category = category, customCategory = customCategory,
+            merchant = merchant?.ifBlank { null }, occurredAt = occurredAt, source = TransactionSource.MANUAL,
+            sender = null,
+            fingerprint = fingerprint ?: sha256("manual|${System.nanoTime()}|$amountPaise|$merchant|$category"),
+            originalCurrency = originalCurrency, originalAmountMinor = originalAmountMinor,
+            paymentMode = paymentMode, notes = notes
+        )
+    )
+
+    suspend fun addTemplateEntry(t: QuickTemplate): Long {
+        money.bumpTemplate(t.id)
+        return addManual(t.amountPaise, t.type, t.category, t.label, t.customCategory, t.paymentMode)
+    }
+
+    private fun sha256(value: String) = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    /**
+     * Adds every scheduled entry that has come due (catching up on missed months) and moves
+     * each schedule to its next date. Safe to call repeatedly: entries use a fixed fingerprint.
+     * Returns the entries added.
+     */
+    suspend fun runScheduled(today: java.time.LocalDate = java.time.LocalDate.now()): List<Pair<ScheduledTxn, Long>> {
+        val added = mutableListOf<Pair<ScheduledTxn, Long>>()
+        val zone = java.time.ZoneId.systemDefault()
+        money.getScheduled().filter { it.active }.forEach { s ->
+            var next = s.nextDate
+            var guard = 0
+            while (next <= today.toEpochDay() && guard++ < 24) {
+                val date = java.time.LocalDate.ofEpochDay(next)
+                val id = addManual(
+                    amountPaise = s.amountPaise, type = s.type, category = s.category, merchant = s.label,
+                    customCategory = s.customCategory, paymentMode = s.paymentMode,
+                    occurredAt = date.atTime(9, 0).atZone(zone).toInstant().toEpochMilli(),
+                    fingerprint = "scheduled|${s.id}|$next", notes = "Added automatically (scheduled)"
+                )
+                if (id > 0) added += s to s.amountPaise
+                next = com.smartspend.ai.domain.Schedules.nextDate(date, s.dayOfMonth, s.intervalMonths).toEpochDay()
+            }
+            if (next != s.nextDate) money.upsertScheduled(s.copy(nextDate = next))
+        }
+        return added
+    }
+
+    /**
+     * Fills in payment modes and (re)detects self-transfers and ATM withdrawals for all
+     * transactions. Rows whose transfer flag the user set by hand are left alone.
+     */
+    suspend fun reclassify() {
+        val all = dao.getAll()
+        all.forEach { t ->
+            if (t.paymentMode == null && t.source != TransactionSource.MANUAL) {
+                com.smartspend.ai.domain.PaymentModes.infer(t)?.let { dao.updatePaymentMode(t.id, it) }
+            }
+        }
+        val withModes = dao.getAll()
+        val transfers = com.smartspend.ai.domain.TransferDetector.detect(withModes)
+        val auto = withModes.filter { !it.transferManual }
+        val turnOn = auto.filter { !it.isTransfer && it.id in transfers }.map { it.id }
+        val turnOff = auto.filter { it.isTransfer && it.id !in transfers }.map { it.id }
+        if (turnOn.isNotEmpty()) dao.updateTransfer(turnOn, isTransfer = true, manual = false)
+        if (turnOff.isNotEmpty()) dao.updateTransfer(turnOff, isTransfer = false, manual = false)
+    }
+
+    suspend fun setTransfer(ids: List<Long>, isTransfer: Boolean) = dao.updateTransfer(ids, isTransfer, manual = true)
+    suspend fun setPaymentMode(id: Long, mode: PaymentMode?) = dao.updatePaymentMode(id, mode)
+    suspend fun setCategoryMany(ids: List<Long>, category: Category, customCategory: String?) = dao.updateCategoryMany(ids, category, customCategory)
+    suspend fun getByIds(ids: List<Long>) = dao.getByIds(ids)
+    /** Puts rows back (undo / backup restore) and forgets that they were deleted. */
+    suspend fun restoreAll(txns: List<Transaction>): List<Long> {
+        if (txns.isNotEmpty()) deleted.forget(txns.map { it.fingerprint })
+        return dao.insertAll(txns)
+    }
+
+    /**
+     * Deletes rows. Ones that came from SMS or a statement are remembered so a rescan or
+     * re-import doesn't add them again. Hand-entered rows have nothing to come back from.
+     */
+    suspend fun deleteMany(ids: List<Long>) {
+        val rows = dao.getByIds(ids)
+        val remember = rows.filter { it.source != TransactionSource.MANUAL }.map { it.toDeleted() }
+        if (remember.isNotEmpty()) deleted.insertAll(remember)
+        dao.deleteMany(ids)
+    }
+
+    suspend fun deletedIndex() = DeletedIndex(deleted.getAll())
+
+    /**
+     * Re-runs the categorizer on auto-imported rows that are still in a catch-all bucket
+     * (Other / Transfer) or in a broad bucket that now has a finer one (Travel → Fuel,
+     * Bills → Rent, ...). Rows whose merchant has a rule the user taught are left alone.
+     */
+    suspend fun recategorize(): Int {
+        val rules = planning.getRules().mapTo(HashSet()) { it.merchantKey }
+        var changed = 0
+        dao.getAll().forEach { t ->
+            if (t.source == TransactionSource.MANUAL || t.customCategory != null || t.type != TransactionType.DEBIT) return@forEach
+            if (merchantKey(t.merchant)?.let { it in rules } == true) return@forEach
+            val fresh = com.smartspend.ai.sms.Categorizer.classify(t.merchant, t.rawBody.orEmpty(), t.type)
+            if (fresh != t.category && com.smartspend.ai.sms.Categorizer.mayReplace(t.category, fresh)) {
+                dao.updateCategory(t.id, fresh, null, t.type); changed++
+            }
+        }
+        return changed
+    }
 
     suspend fun save(transaction: Transaction) = dao.insert(transaction)
     suspend fun deleteAllSmsTransactions() = dao.deleteAllSmsTransactions()
