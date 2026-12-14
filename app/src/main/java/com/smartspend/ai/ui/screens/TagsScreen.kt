@@ -1,5 +1,8 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.ui.theme.appear
+import com.smartspend.ai.ui.theme.pressScale
+
 import com.smartspend.ai.i18n.tr
 
 import android.content.Context
@@ -65,7 +68,7 @@ fun TagsScreen(
         }
     ) { innerPadding ->
         Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
-            modifier = Modifier
+            modifier = Modifier.appear()
                 .padding(innerPadding)
                 .padding(16.dp)
                 .fillMaxSize(),
