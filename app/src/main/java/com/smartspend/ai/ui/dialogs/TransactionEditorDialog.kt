@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.dialogs
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,7 +31,7 @@ fun TransactionEditorDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = transaction.merchant ?: "Transaction Details",
+                text = transaction.merchant ?: tr("Transaction Details"),
                 fontWeight = FontWeight.Bold
             )
         },
@@ -42,12 +44,12 @@ fun TransactionEditorDialog(
                     color = if (isCredit) IncomeGreen else ExpenseRed
                 )
                 Text(
-                    text = "Date: ${formatDate(transaction.occurredAt)} · Sender: ${transaction.sender ?: "Manual"}",
+                    text = tr("Date: %1\$s · Sender: %2\$s", formatDate(transaction.occurredAt), transaction.sender ?: "Manual"),
                     style = MaterialTheme.typography.bodyMedium
                 )
                 if (transaction.sender != null) {
                     Text(
-                        text = "Original SMS content is not stored for your privacy.",
+                        text = tr("Original SMS content is not stored for your privacy."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -64,18 +66,18 @@ fun TransactionEditorDialog(
                     ),
                     modifier = Modifier.padding(top = 4.dp)
                 ) {
-                    Text("Delete transaction")
+                    Text(tr("Delete transaction"))
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = { onSaveCategory(category, customCategory) }) {
-                Text("Save category")
+                Text(tr("Save category"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(tr("Cancel"))
             }
         }
     )
