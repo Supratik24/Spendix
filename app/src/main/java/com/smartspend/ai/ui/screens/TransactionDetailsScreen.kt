@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.i18n.tr
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
@@ -93,23 +95,23 @@ fun TransactionDetailsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (isCredit) "Credit transaction" else "Debit transaction") },
+                title = { Text(if (isCredit) tr("Credit transaction") else tr("Debit transaction")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back"))
                     }
                 },
                 actions = {
                     IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "More options")
+                        Icon(Icons.Default.MoreVert, contentDescription = tr("More options"))
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
-                            text = { Text("Change Category") },
+                            text = { Text(tr("Change Category")) },
                             onClick = { showMenu = false; showCategoryDialog = true }
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete Transaction") },
+                            text = { Text(tr("Delete Transaction")) },
                             onClick = {
                                 showMenu = false
                                 viewModel.delete(transaction.id)
@@ -132,7 +134,7 @@ fun TransactionDetailsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // ── Header Card ─────────────────────────────────────────────────
-            Card(
+            Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 modifier = Modifier.fillMaxWidth()
@@ -149,13 +151,13 @@ fun TransactionDetailsScreen(
                     )
                     Spacer(Modifier.height(24.dp))
                     Text(
-                        text = (if (isCredit) "+" else "−") + "₹${formatMoney(transaction.amountPaise)}",
+                        text = (if (transaction.isTransfer) "" else if (isCredit) "+" else "−") + "₹${formatMoney(transaction.amountPaise)}",
                         fontSize = 38.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isCredit) IncomeGreen else MaterialTheme.colorScheme.onSurface
+                        color = if (transaction.isTransfer) MaterialTheme.colorScheme.onSurfaceVariant else if (isCredit) IncomeGreen else MaterialTheme.colorScheme.onSurface
                     )
                     com.smartspend.ai.ui.components.formatOriginalAmount(transaction)?.let {
-                        Text("Paid $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Paid %1\$s", it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.height(8.dp))
                     Surface(
@@ -163,7 +165,7 @@ fun TransactionDetailsScreen(
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Text(
-                            text = if (isCredit) "Credit" else "Debit",
+                            text = (if (isCredit) tr("Credit") else tr("Debit")) + if (transaction.isTransfer) tr(" · Transfer") else "",
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                             color = if (isCredit) IncomeGreen else MaterialTheme.colorScheme.onErrorContainer,
                             style = MaterialTheme.typography.labelMedium
@@ -180,13 +182,13 @@ fun TransactionDetailsScreen(
                     )
                     if (transaction.isCreditCard) {
                         Spacer(Modifier.height(6.dp))
-                        Text("💳 Credit Card", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text(tr("💳 Credit Card"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
 
             // ── Sender / Category ────────────────────────────────────────────
-            Card(
+            Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 modifier = Modifier.fillMaxWidth()
@@ -205,15 +207,18 @@ fun TransactionDetailsScreen(
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(transaction.sender ?: "Manual Entry", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(transaction.sender ?: tr("Manual Entry"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(transaction.customCategory ?: transaction.category.label(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = { showCategoryDialog = true }) { Text("Edit") }
+                    TextButton(onClick = { showCategoryDialog = true }) { Text(tr("Edit")) }
                 }
             }
 
+            // ── Transfer & payment mode ──────────────────────────────────────
+            TransferAndModeCard(transaction, viewModel)
+
             // ── Notes ────────────────────────────────────────────────────────
-            Card(
+            Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 modifier = Modifier.fillMaxWidth()
@@ -222,7 +227,7 @@ fun TransactionDetailsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(6.dp))
-                        Text("Notes", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Notes"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.height(8.dp))
                     BasicTextField(
@@ -236,7 +241,7 @@ fun TransactionDetailsScreen(
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         decorationBox = { inner ->
                             Box {
-                                if (notesText.isEmpty()) Text("Tap to add a note...", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                                if (notesText.isEmpty()) Text(tr("Tap to add a note..."), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                                 inner()
                             }
                         }
@@ -244,14 +249,14 @@ fun TransactionDetailsScreen(
                     if (notesFocused) {
                         Spacer(Modifier.height(8.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = { viewModel.saveNotes(transaction.id, notesText); notesFocused = false }) { Text("Save") }
+                            TextButton(onClick = { viewModel.saveNotes(transaction.id, notesText); notesFocused = false }) { Text(tr("Save")) }
                         }
                     }
                 }
             }
 
             // ── Tags ─────────────────────────────────────────────────────────
-            Card(
+            Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 modifier = Modifier.fillMaxWidth()
@@ -260,7 +265,7 @@ fun TransactionDetailsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.LocalOffer, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(6.dp))
-                        Text("Tags", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Tags"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.height(10.dp))
                     val prefs = context.getSharedPreferences("spendix_prefs", android.content.Context.MODE_PRIVATE)
@@ -290,7 +295,7 @@ fun TransactionDetailsScreen(
             }
 
             // ── Split Expenses ────────────────────────────────────────────────
-            Card(
+            Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 modifier = Modifier.fillMaxWidth()
@@ -299,15 +304,15 @@ fun TransactionDetailsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.People, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(6.dp))
-                        Text("Split Expenses", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        Text(tr("Split Expenses"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                         if (splitEntries.isNotEmpty()) {
                             TextButton(onClick = { viewModel.saveSplitInfo(transaction.id, null) }) {
-                                Text("Remove", color = MaterialTheme.colorScheme.error)
+                                Text(tr("Remove"), color = MaterialTheme.colorScheme.error)
                             }
                             TextButton(onClick = {
                                 if (hasContactsPermission) showSplitDialog = true
                                 else contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                            }) { Text("Edit") }
+                            }) { Text(tr("Edit")) }
                         }
                     }
 
@@ -322,13 +327,13 @@ fun TransactionDetailsScreen(
                         ) {
                             Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Split with contacts")
+                            Text(tr("Split with contacts"))
                         }
                     } else {
                         Spacer(Modifier.height(10.dp))
                         val yourShare = if (splitEntries.isNotEmpty()) transaction.amountPaise / (splitEntries.size + 1) else 0L
                         // Your own share row
-                        SplitPersonRow(name = "You (your share)", amountPaise = yourShare)
+                        SplitPersonRow(name = tr("You (your share)"), amountPaise = yourShare)
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                         splitEntries.forEach { entry ->
                             SplitPersonRow(
@@ -340,7 +345,7 @@ fun TransactionDetailsScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Total: ₹${formatMoney(transaction.amountPaise)} split among ${splitEntries.size + 1} people",
+                            tr("Total: ₹%1\$s split among %2\$s people", formatMoney(transaction.amountPaise), splitEntries.size + 1),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -352,7 +357,7 @@ fun TransactionDetailsScreen(
             ReceiptCard(transaction = transaction, viewModel = viewModel)
 
             // ── Other Info (Ref ID + SMS) ─────────────────────────────────────
-            Card(
+            Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 modifier = Modifier.fillMaxWidth()
@@ -361,11 +366,11 @@ fun TransactionDetailsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(6.dp))
-                        Text("Other info", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(tr("Other info"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(14.dp))
                     if (transaction.refId != null) {
-                        Text("UPI Ref No", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("UPI Ref No"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(2.dp))
                         Text(transaction.refId, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.height(12.dp))
@@ -375,7 +380,7 @@ fun TransactionDetailsScreen(
                         Spacer(Modifier.height(2.dp))
                         Text(transaction.rawBody, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
                     } else if (transaction.refId == null) {
-                        Text("No additional info available.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("No additional info available."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -388,7 +393,7 @@ fun TransactionDetailsScreen(
     if (showCategoryDialog) {
         AlertDialog(
             onDismissRequest = { showCategoryDialog = false },
-            title = { Text("Change Category") },
+            title = { Text(tr("Change Category")) },
             text = {
                 com.smartspend.ai.ui.dialogs.CategoryDropdown(
                     selected = transaction.category,
@@ -397,7 +402,7 @@ fun TransactionDetailsScreen(
                     onSelect = { cat, custom, type -> viewModel.changeCategory(transaction.id, cat, custom, type); showCategoryDialog = false }
                 )
             },
-            confirmButton = { TextButton(onClick = { showCategoryDialog = false }) { Text("Cancel") } }
+            confirmButton = { TextButton(onClick = { showCategoryDialog = false }) { Text(tr("Cancel")) } }
         )
     }
 
@@ -444,7 +449,7 @@ private fun SplitPersonRow(name: String, amountPaise: Long, settled: Boolean? = 
         )
         if (settled != null && onToggleSettled != null) {
             Spacer(Modifier.width(6.dp))
-            FilterChip(selected = settled, onClick = onToggleSettled, label = { Text(if (settled) "Settled" else "Settle") })
+            FilterChip(selected = settled, onClick = onToggleSettled, label = { Text(if (settled) tr("Settled") else tr("Settle")) })
         }
     }
 }
@@ -537,19 +542,19 @@ fun SplitDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Split ₹${formatMoney(totalAmountPaise)}") },
+        title = { Text(tr("Split ₹%1\$s", formatMoney(totalAmountPaise))) },
         text = {
             Column(modifier = Modifier.heightIn(max = 500.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // Split mode
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = splitMode == SplitMode.EQUAL, onClick = { splitMode = SplitMode.EQUAL }, label = { Text("Equal split") })
-                    FilterChip(selected = splitMode == SplitMode.BY_AMOUNT, onClick = { splitMode = SplitMode.BY_AMOUNT }, label = { Text("Custom Amount") })
+                    FilterChip(selected = splitMode == SplitMode.EQUAL, onClick = { splitMode = SplitMode.EQUAL }, label = { Text(tr("Equal split")) })
+                    FilterChip(selected = splitMode == SplitMode.BY_AMOUNT, onClick = { splitMode = SplitMode.BY_AMOUNT }, label = { Text(tr("Custom Amount")) })
                 }
 
                 // Selected contacts
                 if (selectedContacts.isNotEmpty()) {
                     if (splitMode == SplitMode.EQUAL) {
-                        Text("${selectedContacts.size + 1} people — ₹${formatMoney(equalShare)} each", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text(tr("%1\$s people — ₹%2\$s each", selectedContacts.size + 1, formatMoney(equalShare)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(selectedContacts.toList()) { name ->
                                 InputChip(
@@ -575,7 +580,7 @@ fun SplitDialog(
                                         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp)
                                     )
                                     IconButton(onClick = { selectedContacts.remove(name); customAmounts.remove(name) }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Remove")
+                                        Icon(Icons.Default.Close, contentDescription = tr("Remove"))
                                     }
                                 }
                             }
@@ -586,7 +591,7 @@ fun SplitDialog(
 
                 // Recent Groups
                 if (contactSearch.isBlank() && recentGroups.isNotEmpty() && selectedContacts.isEmpty()) {
-                    Text("Recent Groups", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(tr("Recent Groups"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(recentGroups) { group ->
                             AssistChip(
@@ -605,7 +610,7 @@ fun SplitDialog(
                 OutlinedTextField(
                     value = contactSearch,
                     onValueChange = { contactSearch = it },
-                    label = { Text("Search contacts") },
+                    label = { Text(tr("Search contacts")) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -624,7 +629,7 @@ fun SplitDialog(
                         ) {
                             Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(10.dp))
-                            Text("Add \"$contactSearch\"", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(tr("Add \"%1\$s\"", contactSearch), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     filteredContacts.take(50).forEach { name ->
@@ -659,9 +664,9 @@ fun SplitDialog(
                     onSave(entries)
                 },
                 enabled = selectedContacts.isNotEmpty()
-            ) { Text("Save Split") }
+            ) { Text(tr("Save Split")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } }
     )
 }
 
@@ -689,7 +694,7 @@ private fun ReceiptCard(transaction: Transaction, viewModel: SpendViewModel) {
         if (ok) viewModel.attachReceipt(transaction.id, cameraUri)
     }
 
-    Card(
+    Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         modifier = Modifier.fillMaxWidth()
@@ -698,9 +703,9 @@ private fun ReceiptCard(transaction: Transaction, viewModel: SpendViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Receipt, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(6.dp))
-                Text("Receipt", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text(tr("Receipt"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                 if (transaction.receiptPath != null) {
-                    TextButton(onClick = { viewModel.removeReceipt(transaction) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { viewModel.removeReceipt(transaction) }) { Text(tr("Remove"), color = MaterialTheme.colorScheme.error) }
                 }
             }
             val bmp = bitmap
@@ -708,7 +713,7 @@ private fun ReceiptCard(transaction: Transaction, viewModel: SpendViewModel) {
                 Spacer(Modifier.height(8.dp))
                 androidx.compose.foundation.Image(
                     bitmap = bmp.asImageBitmap(),
-                    contentDescription = "Receipt photo",
+                    contentDescription = tr("Receipt photo"),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)).clickable { showFull = true }
                 )
@@ -717,14 +722,14 @@ private fun ReceiptCard(transaction: Transaction, viewModel: SpendViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { takePhoto.launch(cameraUri) }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp)); Text("Camera")
+                    Spacer(Modifier.width(6.dp)); Text(tr("Camera"))
                 }
                 OutlinedButton(
                     onClick = { pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp)); Text("Gallery")
+                    Spacer(Modifier.width(6.dp)); Text(tr("Gallery"))
                 }
             }
         }
@@ -735,9 +740,48 @@ private fun ReceiptCard(transaction: Transaction, viewModel: SpendViewModel) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { showFull = false }) {
             androidx.compose.foundation.Image(
                 bitmap = full.asImageBitmap(),
-                contentDescription = "Receipt photo",
+                contentDescription = tr("Receipt photo"),
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { showFull = false }
             )
+        }
+    }
+}
+
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TransferAndModeCard(transaction: com.smartspend.ai.data.Transaction, viewModel: SpendViewModel) {
+    Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Transfer between my own money"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        when {
+                            transaction.isTransfer && transaction.transferManual -> tr("Marked by you. Not counted as spending or income.")
+                            transaction.isTransfer -> tr("Detected automatically (own account, card bill or ATM). Not counted as spending or income.")
+                            else -> tr("Turn on for moves between your own accounts, card bill payments or ATM withdrawals.")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = transaction.isTransfer, onCheckedChange = { viewModel.setTransfer(transaction.id, it) })
+            }
+            Text(tr("Paid with"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                com.smartspend.ai.data.PaymentMode.entries.forEach { m ->
+                    FilterChip(
+                        selected = transaction.paymentMode == m,
+                        onClick = { viewModel.setPaymentMode(transaction.id, if (transaction.paymentMode == m) null else m) },
+                        label = { Text(m.label) }
+                    )
+                }
+            }
         }
     }
 }
