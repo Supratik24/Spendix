@@ -160,6 +160,8 @@ object FinancialSmsParser {
         RegexOption.IGNORE_CASE
     )
 
+    private val sentAmountRegex = Regex("\\bsent\\s+(?:rs\\.?|inr|₹)\\s*[0-9]", RegexOption.IGNORE_CASE)
+
     private val balanceSectionRegex = Regex(
         "\\b(?:available\\s*balance|avail(?:able)?\\.?\\s*bal(?:ance)?|avl\\.?\\s*bal|" +
         "a\\/c\\s*bal|acct\\s*bal|bal(?:ance)?\\s*:|total\\s*bal|clear\\s*bal|" +
@@ -228,7 +230,8 @@ object FinancialSmsParser {
             .replace(Regex("debit\\s*card", RegexOption.IGNORE_CASE), "card_instrument")
 
         val hasCredit = strongCreditRegex.containsMatchIn(maskedBody)
-        val hasDebit  = strongDebitRegex.containsMatchIn(maskedBody)
+        // HDFC-style "Sent Rs.799.00 From HDFC Bank A/C *1234 To SHOP"
+        val hasDebit  = strongDebitRegex.containsMatchIn(maskedBody) || sentAmountRegex.containsMatchIn(maskedBody)
         if (!hasCredit && !hasDebit) return null
 
         val balanceMatch = balanceSectionRegex.find(body)
@@ -314,11 +317,26 @@ object FinancialSmsParser {
         }
     }
 
-    private fun extractMerchant(body: String, type: TransactionType): String? {
+    private fun extractMerchant(body: String, type: TransactionType): String? =
+        findMerchant(body)?.let { m ->
+            if (m == Categorizer.QR_MERCHANT) m
+            // Known brand wins ("Myntra Designs" -> "Myntra"); otherwise drop gateway words ("Abcstore Rzp" -> "Abcstore")
+            else Categorizer.brandOf(m) ?: stripGateways(m)
+        }
+
+    private fun stripGateways(name: String): String {
+        val kept = name.split(" ").filter { it.isNotBlank() && it.lowercase() !in Categorizer.gatewayWords }
+        return if (kept.isEmpty()) name else kept.joinToString(" ")
+    }
+
+    private fun findMerchant(body: String): String? {
+        var qr = false
         for (m in Regex("(?:to|from|by|towards|at)?\\s*(?:VPA\\s+)?([A-Za-z0-9._\\-]+@[A-Za-z0-9]+)", RegexOption.IGNORE_CASE).findAll(body)) {
             val handle = m.groupValues[1].substringBefore("@").trim()
+            // Shop QR codes (paytmqr…, Q123…@ybl, bharatpe…) carry no shop name
+            if (Categorizer.isQrHandle(handle)) { qr = true; continue }
             if (handle.isNotEmpty() && !handle.matches(Regex("^\\d+$"))) {
-                val c = cleanMerchant(handle.replace(".", " "))
+                val c = cleanMerchant(handle.replace(".", " ").replace("_", " ").replace("-", " "))
                 if (isValidMerchant(c)) return formatTitle(c)
             }
         }
@@ -337,14 +355,17 @@ object FinancialSmsParser {
             Regex("(?:paid\\s+to|sent\\s+to|transfer(?:red)?\\s+to)\\s+([A-Za-z0-9 .&_\\-]{2,40}?)(?=\\s+(?:on|via|using|ref|upi|avl|bal|dated)|[,.]|$)", RegexOption.IGNORE_CASE),
             Regex("(?:towards)\\s+([A-Za-z0-9 .&_\\-]{2,40}?)(?=\\s+(?:on|via|using|ref|upi|avl|bal|dated|is)|[,.]|$)", RegexOption.IGNORE_CASE),
             Regex("(?:refund\\s+from|cashback\\s+from|received\\s+from)\\s+([A-Za-z0-9 .&_\\-]{2,40}?)(?=\\s+(?:on|via|using|ref|upi|credited|order)|[,.]|$)", RegexOption.IGNORE_CASE),
+            // Card SMS: "... on HDFC Bank Card x1234 at AMAZON PAY INDIA on 12-12-26"
+            Regex("\\bat\\s+([A-Za-z0-9][A-Za-z0-9 .&_*'\\-]{1,40}?)(?=\\s+(?:on|dated|via|using|ref|txn|for)\\b|\\.\\s|,|\\s+avl|\\s+avail|\\.?$)", RegexOption.IGNORE_CASE),
             Regex("\\bto\\s+([A-Za-z][A-Za-z0-9 .&_\\-]{1,38}?)(?=\\s+(?:on|via|using|ref|upi|avl|bal|dated)|[,.]|$)", RegexOption.IGNORE_CASE)
         )) {
             for (m in p.findAll(body)) {
                 val c = cleanMerchant(m.groupValues.getOrNull(1) ?: continue)
-                if (isValidMerchant(c)) return formatTitle(c)
+                if (isValidMerchant(c) && !Categorizer.isQrHandle(c.replace(" ", "")) &&
+                    !c.matches(Regex("(?i)^(?:a/c|ac|acct|account|card|your|xx?\\d+|\\*+\\d+).*"))) return formatTitle(c)
             }
         }
-        return null
+        return if (qr) Categorizer.QR_MERCHANT else null
     }
 
     private fun cleanMerchant(raw: String): String {
