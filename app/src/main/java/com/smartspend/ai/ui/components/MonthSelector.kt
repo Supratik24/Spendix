@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.components
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,14 +33,14 @@ fun MonthSelector(
     onAllTime: () -> Unit, // Keep the signature for compatibility, although it won't be used
     modifier: Modifier = Modifier
 ) {
-    val monthToDisplay = selectedMonth ?: YearMonth.now()
-    val isCurrent = monthToDisplay == YearMonth.now()
-    val formattedMonth = monthToDisplay.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+    val monthToDisplay = selectedMonth ?: com.smartspend.ai.domain.BillingCycle.current()
+    val isCurrent = monthToDisplay == com.smartspend.ai.domain.BillingCycle.current()
+    val formattedMonth = com.smartspend.ai.domain.BillingCycle.label(monthToDisplay)
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(20.dp),
-        tonalElevation = 1.dp,
+        shape = RoundedCornerShape(24.dp),
+        border = com.smartspend.ai.ui.theme.glassBorder(),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
@@ -52,7 +54,7 @@ fun MonthSelector(
             IconButton(onClick = onPreviousMonth) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = "Previous Month"
+                    contentDescription = tr("Previous Month")
                 )
             }
 
@@ -78,11 +80,11 @@ fun MonthSelector(
             // Next Button
             IconButton(
                 onClick = onNextMonth,
-                enabled = monthToDisplay < YearMonth.now()
+                enabled = monthToDisplay < com.smartspend.ai.domain.BillingCycle.current()
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = "Next Month"
+                    contentDescription = tr("Next Month")
                 )
             }
         }
