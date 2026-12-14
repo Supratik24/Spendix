@@ -14,6 +14,7 @@ import com.smartspend.ai.domain.AccountsAnalyzer
 import com.smartspend.ai.domain.BillingCycle
 import com.smartspend.ai.domain.ownSharePaise
 import com.smartspend.ai.domain.yearMonth
+import com.smartspend.ai.ui.components.label
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
@@ -67,9 +68,29 @@ data class SpendUiState(
     val assets: List<com.smartspend.ai.data.Asset> = emptyList(),
     val templates: List<com.smartspend.ai.data.QuickTemplate> = emptyList(),
     val overallBudgetPaise: Long? = null,
-    val budgetRollover: Boolean = false
+    val budgetRollover: Boolean = false,
+    val loaded: Boolean = false   // false until the database has answered once (shows placeholders)
 ) {
+    /** Sample transactions added from the empty screen are tagged with this fingerprint prefix. */
+    val hasSampleData: Boolean get() = transactions.any { it.fingerprint.startsWith(SAMPLE_PREFIX) }
+
     val isSelecting: Boolean get() = selectedIds.isNotEmpty()
+
+    /** refund id → purchase id. A linked refund lowers that purchase's spending instead of counting as income. */
+    val refundLinks: Map<Long, Long> by lazy { com.smartspend.ai.domain.RefundLinker.link(transactions) }
+    private val purchaseCategory: Map<Long, Category> by lazy {
+        val ids = refundLinks.values.toSet()
+        transactions.filter { it.id in ids }.associate { it.id to it.category }
+    }
+    /** Linked refunds in the month on screen, as (purchase category, amount). */
+    private val monthRefunds: List<Pair<Category, Long>>
+        get() = monthTransactions.mapNotNull { t -> refundLinks[t.id]?.let { pid -> purchaseCategory[pid]?.let { it to t.amountPaise } } }
+
+    /** Plain-words search ("food over 500 last month"), or null when the search box is plain text. */
+    val smartFilter: com.smartspend.ai.domain.SmartFilter? by lazy {
+        if (searchQuery.isBlank()) null
+        else com.smartspend.ai.domain.SmartSearch.parse(searchQuery, transactions).takeIf { it.isStructured }
+    }
 
     val availableMonths: List<YearMonth>
         get() {
@@ -90,14 +111,18 @@ data class SpendUiState(
         get() {
             val f = advancedFilter
             val zone = ZoneId.systemDefault()
-            val base = if (f.hasDateRange) transactions else monthTransactions
+            val smart = smartFilter
+            val base = if (f.hasDateRange || smart?.from != null) transactions else monthTransactions
             val accountKeys = if (f.accounts.isEmpty()) emptyMap() else
                 transactions.associate { it.id to AccountsAnalyzer.keyOf(it) }
             val list = base.filter { t ->
-                val matchesQuery = if (searchQuery.isBlank()) true else {
-                    val query = searchQuery.trim().lowercase()
+                val textQuery = smart?.leftoverText ?: searchQuery
+                val matchesSmart = smart?.matches(t, zone) ?: true
+                val matchesQuery = if (textQuery.isBlank()) true else {
+                    val query = textQuery.trim().lowercase()
                     (t.merchant?.lowercase()?.contains(query) == true) ||
                             t.category.name.lowercase().contains(query) ||
+                            t.category.label().lowercase().contains(query) ||
                             (t.customCategory?.lowercase()?.contains(query) == true) ||
                             (t.notes?.lowercase()?.contains(query) == true) ||
                             (t.sender?.lowercase()?.contains(query) == true)
@@ -112,7 +137,7 @@ data class SpendUiState(
                 val matchesMode = f.paymentModes.isEmpty() || t.paymentMode in f.paymentModes
                 val matchesAmount = (f.minPaise == null || t.amountPaise >= f.minPaise) && (f.maxPaise == null || t.amountPaise <= f.maxPaise)
                 val matchesTransfer = f.showTransfers || !t.isTransfer
-                matchesQuery && matchesCategory && matchesDate && matchesTags && matchesAccount && matchesMode && matchesAmount && matchesTransfer
+                matchesSmart && matchesQuery && matchesCategory && matchesDate && matchesTags && matchesAccount && matchesMode && matchesAmount && matchesTransfer
             }
             return when (f.sort) {
                 SortOrder.NEWEST -> list.sortedByDescending { it.occurredAt }
@@ -130,10 +155,10 @@ data class SpendUiState(
 
     /** Spending, including credit card spends. Card bill payments and other self-transfers are excluded, so nothing is counted twice. */
     val spentPaise: Long
-        get() = monthTransactions.filter { it.isSpend }.sumOf { it.ownSharePaise() }
+        get() = (monthTransactions.filter { it.isSpend }.sumOf { it.ownSharePaise() } - monthRefunds.sumOf { it.second }).coerceAtLeast(0)
 
     val earnedPaise: Long
-        get() = monthTransactions.filter { it.isIncome && !it.isCreditCard }.sumOf { it.ownSharePaise() }
+        get() = monthTransactions.filter { it.isIncome && !it.isCreditCard && it.id !in refundLinks }.sumOf { it.ownSharePaise() }
 
     val balancePaise: Long
         get() = earnedPaise - spentPaise
@@ -142,9 +167,15 @@ data class SpendUiState(
         get() = spentPaise
 
     val spendingByCategory: List<Pair<Category, Long>>
-        get() = monthTransactions.filter { it.isSpend }
-            .groupBy { it.category }
-            .mapValues { entry -> entry.value.sumOf { it.ownSharePaise() } }
-            .toList()
-            .sortedByDescending { it.second }
+        get() {
+            val back = monthRefunds.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
+            return monthTransactions.filter { it.isSpend }
+                .groupBy { it.category }
+                .mapValues { entry -> (entry.value.sumOf { it.ownSharePaise() } - (back[entry.key] ?: 0L)).coerceAtLeast(0) }
+                .filterValues { it > 0 }
+                .toList()
+                .sortedByDescending { it.second }
+        }
 }
+
+const val SAMPLE_PREFIX = "sample|"
