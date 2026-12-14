@@ -1,5 +1,8 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.ui.theme.appear
+import com.smartspend.ai.ui.theme.pressScale
+
 import com.smartspend.ai.i18n.tr
 
 import androidx.compose.foundation.Canvas
@@ -38,6 +41,9 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 
 // Categorical slots 1 (blue) and 2 (orange) from the validated reference palette, per mode.
 private data class ChartColors(val series1: Color, val series2: Color, val grid: Color, val seqLow: Color, val seqHigh: Color)
@@ -59,7 +65,7 @@ private fun ChartCard(title: String, subtitle: String?, content: @Composable Col
     Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.appear().fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -104,8 +110,11 @@ fun MonthComparisonChart(transactions: List<Transaction>) {
     ChartCard(tr("Last 6 months"), tr("Spent vs received")) {
         Legend(tr("Spent") to c.series1, tr("Received") to c.series2)
         Spacer(Modifier.height(10.dp))
+        val summary = tr("Spent and received, last 6 months: %1\$s", data.joinToString("; ") { (m, s, r) ->
+            tr("%1\$s spent ₹%2\$s, received ₹%3\$s", m.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault()), formatMoney(s), formatMoney(r)) })
+        val grow = com.smartspend.ai.ui.theme.animatedFraction(1f, 1100)
         Canvas(
-            Modifier.fillMaxWidth().height(150.dp).pointerInput(data) {
+            Modifier.fillMaxWidth().height(150.dp).semantics { contentDescription = summary }.pointerInput(data) {
                 detectTapGestures { pos -> selected = (pos.x / (size.width / data.size)).toInt().coerceIn(0, data.size - 1) }
             }
         ) {
@@ -119,7 +128,11 @@ fun MonthComparisonChart(transactions: List<Transaction>) {
                 if (i == selected) drawRoundRect(c.grid.copy(alpha = 0.6f), Offset(slot * i + 2.dp.toPx(), 0f), Size(slot - 4.dp.toPx(), size.height), CornerRadius(8.dp.toPx()))
                 listOf(spent to c.series1, received to c.series2).forEachIndexed { k, (v, color) ->
                     if (v <= 0) return@forEachIndexed
-                    val h = (v.toFloat() / max) * (size.height - 4.dp.toPx())
+                    // Each month's bars rise a moment after the one before
+                    val t = ((grow * (data.size + 2) - i) / 3f).coerceIn(0f, 1f)
+                    val eased = 1f - (1f - t) * (1f - t) * (1f - t)
+                    val h = (v.toFloat() / max) * (size.height - 4.dp.toPx()) * eased
+                    if (h < 0.5f) return@forEachIndexed
                     val x = if (k == 0) cx - barW - gap / 2 else cx + gap / 2
                     // rounded top, square at baseline
                     drawRoundRect(color, Offset(x, size.height - h), Size(barW, h), CornerRadius(4.dp.toPx()))
@@ -179,8 +192,11 @@ fun CumulativeTrendChart(transactions: List<Transaction>, month: YearMonth) {
     ChartCard(tr("Spending pace"), tr("Running total, this month vs last")) {
         Legend(tr("This month") to c.series1, tr("Last month") to c.series2)
         Spacer(Modifier.height(10.dp))
+        val summary = tr("By day %1\$s you have spent ₹%2\$s this month. Last month by the same day: ₹%3\$s.",
+            lastDay, formatMoney(shownCurrent.lastOrNull() ?: 0L), formatMoney(previous.getOrNull(lastDay - 1) ?: previous.lastOrNull() ?: 0L))
+        val draw = com.smartspend.ai.ui.theme.animatedFraction(1f, 1200)
         Canvas(
-            Modifier.fillMaxWidth().height(140.dp).pointerInput(days) {
+            Modifier.fillMaxWidth().height(140.dp).semantics { contentDescription = summary }.pointerInput(days) {
                 detectTapGestures { pos -> selectedDay = ((pos.x / size.width) * (days - 1)).toInt().plus(1).coerceIn(1, days) }
             }
         ) {
@@ -191,7 +207,16 @@ fun CumulativeTrendChart(transactions: List<Transaction>, month: YearMonth) {
             }
             fun line(values: List<Long>, color: Color, dashed: Boolean) {
                 if (values.isEmpty()) return
-                val path = Path().apply { values.forEachIndexed { i, v -> val p = pt(i, v); if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
+                // Drawn from the left as the chart comes in
+                val upto = (values.size - 1) * draw
+                val path = Path().apply {
+                    values.forEachIndexed { i, v ->
+                        if (i > upto + 1) return@forEachIndexed
+                        var p = pt(i, v)
+                        if (i > upto && i > 0) { val a = pt(i - 1, values[i - 1]); val f = upto - (i - 1); p = Offset(a.x + (p.x - a.x) * f, a.y + (p.y - a.y) * f) }
+                        if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y)
+                    }
+                }
                 drawPath(path, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round,
                     pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null))
             }
@@ -200,8 +225,10 @@ fun CumulativeTrendChart(transactions: List<Transaction>, month: YearMonth) {
             // crosshair + markers at the selected day
             val x = size.width * (selectedDay - 1) / (days - 1).coerceAtLeast(1)
             drawLine(c.grid, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
-            previous.getOrNull(selectedDay - 1)?.let { drawCircle(c.series2, 4.dp.toPx(), pt(selectedDay - 1, it)) }
-            shownCurrent.getOrNull(selectedDay - 1)?.let { drawCircle(c.series1, 4.dp.toPx(), pt(selectedDay - 1, it)) }
+            if (draw >= 0.99f) {
+                previous.getOrNull(selectedDay - 1)?.let { drawCircle(c.series2, 4.dp.toPx(), pt(selectedDay - 1, it)) }
+                shownCurrent.getOrNull(selectedDay - 1)?.let { drawCircle(c.series1, 4.dp.toPx(), pt(selectedDay - 1, it)) }
+            }
         }
         Spacer(Modifier.height(8.dp))
         val cur = shownCurrent.getOrNull(selectedDay - 1)
@@ -248,8 +275,13 @@ fun SpendingHeatmap(transactions: List<Transaction>, month: YearMonth) {
             }
         }
         Spacer(Modifier.height(4.dp))
+        val busiestDay = perDay.indices.maxBy { perDay[it] }
+        val summary = tr("Daily spending map. Spending on %1\$s of %2\$s days. Busiest: %3\$s, ₹%4\$s.",
+            perDay.count { it > 0 }, perDay.size,
+            cycleStart.plusDays(busiestDay.toLong()).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM")), formatMoney(perDay[busiestDay]))
+        val pop = com.smartspend.ai.ui.theme.animatedFraction(1f, 1000)
         Canvas(
-            Modifier.fillMaxWidth().height((weeks * 36).dp).pointerInput(month) {
+            Modifier.fillMaxWidth().height((weeks * 36).dp).semantics { contentDescription = summary }.pointerInput(month) {
                 detectTapGestures { pos ->
                     val col = (pos.x / (size.width / 7f)).toInt()
                     val row = (pos.y / (size.height / weeks.toFloat())).toInt()
@@ -268,7 +300,13 @@ fun SpendingHeatmap(transactions: List<Transaction>, month: YearMonth) {
                 val v = perDay[d]
                 val lv = level(v)
                 val color = if (lv == 0) empty else com.smartspend.ai.ui.theme.HeatScale.color(lv, dark)
-                drawRoundRect(color, Offset(col * cw + gap, row * ch + gap), Size(cw - 2 * gap, ch - 2 * gap), CornerRadius(6.dp.toPx()))
+                // Cells pop in along the diagonal
+                val t = ((pop * (weeks + 7 + 3) - (row + col)) / 3f).coerceIn(0f, 1f)
+                if (t <= 0f) continue
+                val sc = 0.6f + 0.4f * (1f - (1f - t) * (1f - t))
+                val w = (cw - 2 * gap) * sc; val hh = (ch - 2 * gap) * sc
+                val ox = col * cw + gap + (cw - 2 * gap - w) / 2; val oy = row * ch + gap + (ch - 2 * gap - hh) / 2
+                drawRoundRect(color.copy(alpha = color.alpha * t), Offset(ox, oy), Size(w, hh), CornerRadius(6.dp.toPx()))
                 if (selected == d + 1) {
                     drawRoundRect(ring, Offset(col * cw + gap, row * ch + gap), Size(cw - 2 * gap, ch - 2 * gap), CornerRadius(6.dp.toPx()), style = Stroke(2.dp.toPx()))
                 }
