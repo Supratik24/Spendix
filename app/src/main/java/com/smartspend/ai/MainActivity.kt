@@ -1,5 +1,7 @@
 package com.smartspend.ai
 
+import com.smartspend.ai.i18n.tr
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -94,12 +96,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
+        com.smartspend.ai.i18n.L10n.init(this)
         super.onCreate(savedInstanceState)
         requestNotificationPermission()
         enableEdgeToEdge()
         isLocked = savedInstanceState?.getBoolean("locked") ?: com.smartspend.ai.security.AppLock.isEnabled(this)
         if (intent?.getBooleanExtra(EXTRA_OPEN_ADD, false) == true) openAddRequest = true
         com.smartspend.ai.work.DailyReminderWorker.schedule(this)
+        com.smartspend.ai.work.CashReminderWorker.schedule(this)
+        com.smartspend.ai.work.AutoBackupWorker.schedule(this)
         
         val weeklyWorkRequest = PeriodicWorkRequestBuilder<WeeklySummaryWorker>(7, TimeUnit.DAYS).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
@@ -146,7 +151,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                 val channel = NotificationChannel(
                                     channelId,
-                                    "Welcome",
+                                    tr("Welcome"),
                                     NotificationManager.IMPORTANCE_DEFAULT
                                 )
                                 notificationManager.createNotificationChannel(channel)
@@ -154,8 +159,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
                             val notification = NotificationCompat.Builder(this@MainActivity, channelId)
                                 .setSmallIcon(R.drawable.ic_notification_custom)
-                                .setContentTitle("Welcome to Spendix! 🎉")
-                                .setContentText("Hi ${name ?: "User"}, you're signed in successfully. Let's start tracking your expenses!")
+                                .setContentTitle(tr("Welcome to Spendix! 🎉"))
+                                .setContentText(tr("Hi %1\$s, you're signed in successfully. Let's start tracking your expenses!", name ?: "User"))
                                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                                 .setAutoCancel(true)
                                 .build()
@@ -181,9 +186,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             userName = newName
                         },
                         onRescanSms = { 
-                            android.widget.Toast.makeText(this@MainActivity, "Syncing transactions from SMS...", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(this@MainActivity, tr("Syncing transactions from SMS..."), android.widget.Toast.LENGTH_SHORT).show()
                             viewModel.importSms(this@MainActivity)
                         },
+                        cycleStartDay = state.cycleStartDay,
+                        onCycleStartDayChanged = viewModel::setCycleStartDay,
                         onBack = { showAccountScreen = false },
                         onLogout = {
                             prefs.edit().putBoolean("is_authenticated", false).apply()
