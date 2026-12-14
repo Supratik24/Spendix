@@ -1,5 +1,8 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.ui.theme.appear
+import com.smartspend.ai.ui.theme.pressScale
+
 import com.smartspend.ai.i18n.tr
 
 import androidx.compose.foundation.background
@@ -46,6 +49,9 @@ import androidx.compose.ui.platform.LocalContext
 
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 
 data class CategoryItem(val name: String, val icon: ImageVector, val color: Color, val isCustom: Boolean = false)
 
@@ -109,7 +115,7 @@ fun SpendCategoriesScreen(
         }
     ) { innerPadding ->
         Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
-            modifier = Modifier
+            modifier = Modifier.appear()
                 .padding(innerPadding)
                 .padding(16.dp)
                 .fillMaxSize(),
@@ -193,7 +199,8 @@ fun SpendCategoriesScreen(
                                             color = if (selectedColor == colorHex) MaterialTheme.colorScheme.onSurface else Color.Transparent,
                                             shape = CircleShape
                                         )
-                                        .clickable { selectedColor = colorHex }
+                                        .semantics { contentDescription = tr("Colour %1\$s", colorHex); selected = selectedColor == colorHex }
+                                        .clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { selectedColor = colorHex }
                                 )
                             }
                         }
@@ -211,7 +218,8 @@ fun SpendCategoriesScreen(
                                             color = if (selectedColor == colorHex) MaterialTheme.colorScheme.onSurface else Color.Transparent,
                                             shape = CircleShape
                                         )
-                                        .clickable { selectedColor = colorHex }
+                                        .semantics { contentDescription = tr("Colour %1\$s", colorHex); selected = selectedColor == colorHex }
+                                        .clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { selectedColor = colorHex }
                                 )
                             }
                         }
