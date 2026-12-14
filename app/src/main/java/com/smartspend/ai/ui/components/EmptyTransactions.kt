@@ -1,5 +1,8 @@
 package com.smartspend.ai.ui.components
 
+import com.smartspend.ai.ui.theme.appear
+import com.smartspend.ai.ui.theme.pressScale
+
 import com.smartspend.ai.i18n.tr
 
 import androidx.compose.foundation.layout.*
@@ -22,7 +25,7 @@ fun EmptyTransactions(
     Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.appear().fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(28.dp),
