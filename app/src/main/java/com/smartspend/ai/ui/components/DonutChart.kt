@@ -33,6 +33,8 @@ import com.smartspend.ai.ui.theme.getCategoryBgColor
 import com.smartspend.ai.ui.theme.getCategoryColor
 import kotlin.math.atan2
 import kotlin.math.sqrt
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 
 @Composable
 fun DonutChart(
@@ -69,9 +71,11 @@ fun DonutChart(
         modifier = modifier.size(190.dp),
         contentAlignment = Alignment.Center
     ) {
+        val summary = tr("Spending by category: %1\$s", data.joinToString(", ") { (cat, v) -> "${cat.label()} ₹${formatMoney(v)} (${(v * 100 / total).toInt()}%)" })
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
+                .semantics { contentDescription = summary }
                 .pointerInput(data, total) {
                     detectTapGestures { offset ->
                         val centerX = size.width / 2f
