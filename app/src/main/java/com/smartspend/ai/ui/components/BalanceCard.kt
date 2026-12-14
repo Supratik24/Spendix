@@ -1,5 +1,11 @@
 package com.smartspend.ai.ui.components
 
+import com.smartspend.ai.ui.theme.animatedPaise
+import com.smartspend.ai.ui.theme.animatedFraction
+
+import com.smartspend.ai.ui.theme.appear
+import com.smartspend.ai.ui.theme.pressScale
+
 import com.smartspend.ai.i18n.tr
 
 import androidx.compose.animation.AnimatedContent
@@ -52,7 +58,7 @@ fun BalanceCard(
         border = glassBorder(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(28.dp),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.appear().fillMaxWidth()
     ) {
         Column(Modifier.cardGlow(glow, if (dark) 0.8f else 0.9f).padding(horizontal = 22.dp, vertical = 20.dp)) {
             Text(
@@ -61,11 +67,9 @@ fun BalanceCard(
                 style = MaterialTheme.typography.labelSmall,
                 letterSpacing = 1.2.sp
             )
-            AnimatedContent(
-                targetState = balancePaise,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "BalanceAmount"
-            ) { target ->
+            run {
+                // Counts up when the app opens and rolls when the balance changes
+                val target = animatedPaise(balancePaise, 1100)
                 Text(
                     text = (if (target < 0) "−₹" else "₹") + formatMoney(kotlin.math.abs(target)),
                     color = ink,
