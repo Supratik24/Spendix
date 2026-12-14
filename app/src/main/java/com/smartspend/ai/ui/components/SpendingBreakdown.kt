@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.components
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -36,10 +38,9 @@ fun SpendingBreakdown(
 ) {
     if (spendingByCategory.isEmpty()) return
 
-    Card(
+    Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(20.dp)) {
@@ -50,12 +51,12 @@ fun SpendingBreakdown(
             ) {
                 Column {
                     Text(
-                        text = "Spending Breakdown",
+                        text = tr("Spending Breakdown"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Tap a slice or category to inspect",
+                        text = tr("Tap a slice or category to inspect"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -64,7 +65,7 @@ fun SpendingBreakdown(
                 AnimatedVisibility(visible = highlightedCategory != null) {
                     SuggestionChip(
                         onClick = onClearHighlight,
-                        label = { Text("Clear filter", fontSize = 11.sp) },
+                        label = { Text(tr("Clear filter"), fontSize = 11.sp) },
                         icon = {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
