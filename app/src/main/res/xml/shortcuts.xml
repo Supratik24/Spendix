@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="add_expense" android:enabled="true" android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_add_short" android:shortcutLongLabel="@string/shortcut_add_long">
+        <intent android:action="com.smartspend.ai.action.ADD" android:targetPackage="com.smartspend.ai" android:targetClass="com.smartspend.ai.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="scan_sms" android:enabled="true" android:icon="@drawable/ic_shortcut_scan"
+        android:shortcutShortLabel="@string/shortcut_scan_short" android:shortcutLongLabel="@string/shortcut_scan_long">
+        <intent android:action="com.smartspend.ai.action.SCAN" android:targetPackage="com.smartspend.ai" android:targetClass="com.smartspend.ai.MainActivity" />
+    </shortcut>
+</shortcuts>
