@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.components
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -8,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -22,7 +25,9 @@ fun SearchAndFilterBar(
     onSearchQueryChange: (String) -> Unit,
     selectedCategory: Category?,
     onCategorySelected: (Category?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    activeFilterCount: Int = 0,
+    onOpenFilters: (() -> Unit)? = null
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -31,14 +36,27 @@ fun SearchAndFilterBar(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
-            placeholder = { Text("Search transactions, merchants, sender…") },
+            placeholder = { Text(tr("Search transactions, merchants, sender…")) },
             leadingIcon = {
-                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Rounded.Search, contentDescription = tr("Search"), tint = MaterialTheme.colorScheme.primary)
             },
             trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onSearchQueryChange("") }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                Row {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = tr("Clear search"))
+                        }
+                    }
+                    if (onOpenFilters != null) {
+                        IconButton(onClick = onOpenFilters) {
+                            BadgedBox(badge = { if (activeFilterCount > 0) Badge { Text("$activeFilterCount") } }) {
+                                Icon(
+                                    androidx.compose.material.icons.Icons.Rounded.Tune,
+                                    contentDescription = tr("More filters"),
+                                    tint = if (activeFilterCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             },
@@ -56,7 +74,7 @@ fun SearchAndFilterBar(
             FilterChip(
                 selected = selectedCategory == null,
                 onClick = { onCategorySelected(null) },
-                label = { Text("All", fontSize = 12.sp) },
+                label = { Text(tr("All"), fontSize = 12.sp) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.FilterAlt,
