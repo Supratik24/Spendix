@@ -1,5 +1,8 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.ui.theme.appear
+import com.smartspend.ai.ui.theme.pressScale
+
 import com.smartspend.ai.i18n.tr
 
 import androidx.compose.animation.AnimatedVisibility
@@ -44,10 +47,13 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AnalyticsScreen(state: SpendUiState, modifier: Modifier = Modifier) {
+fun AnalyticsScreen(state: SpendUiState, onOpenPage: (com.smartspend.ai.ui.model.Page) -> Unit = {}, modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val zone = ZoneId.systemDefault()
     var selectedDay by remember { mutableStateOf<Int?>(null) }
@@ -122,6 +128,8 @@ fun AnalyticsScreen(state: SpendUiState, modifier: Modifier = Modifier) {
                 MiniStatCard(Modifier.weight(1f), "Avg/Day", tr("Rs.%1\$s", formatMoney(avgDailySpend)), MaterialTheme.colorScheme.primary, Icons.Rounded.CalendarMonth)
             }
 
+            ToolsGrid(onOpen = onOpenPage)
+
             if (activeDays.isNotEmpty()) {
                 DailyBarChart(activeDays, dailyDebits, dailyCredits, maxAmount, selectedDay) { selectedDay = it }
             }
@@ -181,7 +189,7 @@ private fun FinancialHealthCard(savingsRate: Int, totalSpent: Long, totalEarned:
         savingsRate >= 30 -> Color(0xFF4CAF50); savingsRate >= 20 -> Color(0xFF8BC34A); savingsRate >= 10 -> Color(0xFFFFC107); savingsRate >= 0 -> Color(0xFFFF9800); else -> Color(0xFFE53935)
     }
     val animScore by animateFloatAsState(targetValue = score.toFloat() / 100f, animationSpec = tween(800), label = "score")
-    Card(border = com.smartspend.ai.ui.theme.glassBorder(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+    Card(border = com.smartspend.ai.ui.theme.glassBorder(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.appear().fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(color.copy(alpha = 0.15f), MaterialTheme.colorScheme.surface))).padding(16.dp)) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -211,7 +219,7 @@ private fun FinancialHealthCard(savingsRate: Int, totalSpent: Long, totalEarned:
 
 @Composable
 private fun MiniStatCard(modifier: Modifier, label: String, value: String, color: Color, icon: ImageVector) {
-    Card(border = com.smartspend.ai.ui.theme.glassBorder(), modifier = modifier, shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(border = com.smartspend.ai.ui.theme.glassBorder(), modifier = modifier.appear(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(modifier = Modifier.padding(10.dp)) {
             Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
             Spacer(Modifier.height(4.dp))
@@ -230,7 +238,7 @@ private fun DailyBarChart(
     selectedDay: Int?,
     onDaySelected: (Int?) -> Unit
 ) {
-    Card(border = com.smartspend.ai.ui.theme.glassBorder(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
+    Card(border = com.smartspend.ai.ui.theme.glassBorder(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.appear().fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.BarChart, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
@@ -269,7 +277,9 @@ private fun DailyBarChart(
                     val df by animateFloatAsState((debit.toFloat() / maxAmount).coerceIn(0f, 1f), tween(500), label = "d${day}")
                     val cf by animateFloatAsState((credit.toFloat() / maxAmount).coerceIn(0f, 1f), tween(500), label = "c${day}")
                     Column(
-                        modifier = Modifier.weight(1f).fillMaxHeight().clickable { onDaySelected(if (isSel) null else day) },
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                            .semantics { contentDescription = tr("Day %1\$s: spent ₹%2\$s, received ₹%3\$s", day, formatMoney(debit), formatMoney(credit)); selected = isSel }
+                            .clickable(role = androidx.compose.ui.semantics.Role.Tab) { onDaySelected(if (isSel) null else day) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Bottom
                     ) {
@@ -297,7 +307,7 @@ private fun DailyBarChart(
 
 @Composable
 private fun SmartInsightsCard(insights: List<com.smartspend.ai.ai.SmartInsight>, onAsk: (com.smartspend.ai.ai.Suggestion) -> Unit) {
-    Card(border = com.smartspend.ai.ui.theme.glassBorder(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+    Card(border = com.smartspend.ai.ui.theme.glassBorder(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.appear().fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Lightbulb, null, tint = Color(0xFFFFC107), modifier = Modifier.size(20.dp))
@@ -353,7 +363,7 @@ private fun AiAssistantCard(
     onSuggestion: (com.smartspend.ai.ai.Suggestion) -> Unit,
     onInputChange: (String) -> Unit, onSend: (String) -> Unit, onClear: () -> Unit
 ) {
-    Card(border = com.smartspend.ai.ui.theme.glassBorder(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+    Card(border = com.smartspend.ai.ui.theme.glassBorder(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.appear().fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF263238), Color(0xFF455A64)))), contentAlignment = Alignment.Center) {
@@ -416,7 +426,7 @@ private fun AiAssistantCard(
                 )
                 Box(
                     modifier = Modifier.size(48.dp).clip(CircleShape).background(if (chatInput.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        .clickable(enabled = chatInput.isNotBlank()) { onSend(chatInput) },
+                        .clickable(enabled = chatInput.isNotBlank(), onClickLabel = tr("Send"), role = androidx.compose.ui.semantics.Role.Button) { onSend(chatInput) },
                     contentAlignment = Alignment.Center
                 ) { Icon(Icons.Rounded.Send, null, tint = if (chatInput.isNotBlank()) Color.White else MaterialTheme.colorScheme.outline, modifier = Modifier.size(20.dp)) }
             }
