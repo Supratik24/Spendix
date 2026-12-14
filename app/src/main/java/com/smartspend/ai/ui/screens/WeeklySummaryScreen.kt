@@ -1,5 +1,8 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.ui.theme.appear
+import com.smartspend.ai.ui.theme.pressScale
+
 import com.smartspend.ai.i18n.tr
 
 import androidx.compose.foundation.background
@@ -152,7 +155,7 @@ fun WeeklySummaryScreen(
 
             // Bar Chart
             Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
-                modifier = Modifier
+                modifier = Modifier.appear()
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .height(200.dp),
