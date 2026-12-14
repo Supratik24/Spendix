@@ -1,5 +1,7 @@
 package com.smartspend.ai.ui.screens
 
+import com.smartspend.ai.i18n.tr
+
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -48,21 +50,21 @@ fun TagsScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Tags") },
+                title = { Text(tr("Tags")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Back"))
                     }
                 },
                 actions = {
                     IconButton(onClick = { showAddDialog = true }) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Add Tag")
+                        Icon(Icons.Rounded.Add, contentDescription = tr("Add Tag"))
                     }
                 }
             )
         }
     ) { innerPadding ->
-        Card(
+        Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
             modifier = Modifier
                 .padding(innerPadding)
                 .padding(16.dp)
@@ -74,7 +76,7 @@ fun TagsScreen(
         ) {
             if (tags.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No tags added yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("No tags added yet."), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 LazyColumn {
@@ -94,7 +96,7 @@ fun TagsScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.Label,
-                                    contentDescription = "Tag",
+                                    contentDescription = tr("Tag"),
                                     tint = Color(0xFF64748B),
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -110,7 +112,7 @@ fun TagsScreen(
                                 showEditDialog = tag
                                 editTagName = tag
                             }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Rounded.Edit, contentDescription = tr("Edit"), tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
@@ -122,12 +124,12 @@ fun TagsScreen(
         if (showAddDialog) {
             AlertDialog(
                 onDismissRequest = { showAddDialog = false },
-                title = { Text("Add Tag") },
+                title = { Text(tr("Add Tag")) },
                 text = {
                     OutlinedTextField(
                         value = newTagName,
                         onValueChange = { newTagName = it },
-                        label = { Text("Tag Name") },
+                        label = { Text(tr("Tag Name")) },
                         singleLine = true
                     )
                 },
@@ -141,12 +143,12 @@ fun TagsScreen(
                         }
                         showAddDialog = false
                     }) {
-                        Text("Add")
+                        Text(tr("Add"))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showAddDialog = false }) {
-                        Text("Cancel")
+                        Text(tr("Cancel"))
                     }
                 }
             )
@@ -156,12 +158,12 @@ fun TagsScreen(
             val oldName = showEditDialog!!
             AlertDialog(
                 onDismissRequest = { showEditDialog = null },
-                title = { Text("Edit Tag") },
+                title = { Text(tr("Edit Tag")) },
                 text = {
                     OutlinedTextField(
                         value = editTagName,
                         onValueChange = { editTagName = it },
-                        label = { Text("Tag Name") },
+                        label = { Text(tr("Tag Name")) },
                         singleLine = true
                     )
                 },
@@ -179,7 +181,7 @@ fun TagsScreen(
                         }
                         showEditDialog = null
                     }) {
-                        Text("Save")
+                        Text(tr("Save"))
                     }
                 },
                 dismissButton = {
@@ -192,11 +194,11 @@ fun TagsScreen(
                             customTagsStr = newList
                             showEditDialog = null
                         }) {
-                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                            Text(tr("Delete"), color = MaterialTheme.colorScheme.error)
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         TextButton(onClick = { showEditDialog = null }) {
-                            Text("Cancel")
+                            Text(tr("Cancel"))
                         }
                     }
                 }
