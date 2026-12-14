@@ -1,5 +1,8 @@
 package com.smartspend.ai.ui.components
 
+import com.smartspend.ai.ui.theme.appear
+import com.smartspend.ai.ui.theme.pressScale
+
 import com.smartspend.ai.i18n.tr
 
 import androidx.compose.foundation.combinedClickable
@@ -39,9 +42,10 @@ fun TransactionRow(
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
         ),
-        modifier = modifier
+        modifier = modifier.appear()
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
+            .pressScale(0.98f)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Row(
