@@ -1,6 +1,10 @@
 package com.smartspend.ai.ui.components
 
+import com.smartspend.ai.i18n.tr
+
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -8,11 +12,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,11 +22,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.smartspend.ai.ui.theme.ExpenseBg
-import com.smartspend.ai.ui.theme.ExpenseRed
-import com.smartspend.ai.ui.theme.IncomeBg
-import com.smartspend.ai.ui.theme.IncomeGreen
+import com.smartspend.ai.ui.theme.cardGlow
+import com.smartspend.ai.ui.theme.glassBorder
+import com.smartspend.ai.ui.theme.isAppDark
 
+/** Hero card: what's left this month, a bar of how much of the income is spent, and in/out totals. */
 @Composable
 fun BalanceCard(
     balancePaise: Long,
@@ -33,113 +35,70 @@ fun BalanceCard(
     monthLabel: String,
     modifier: Modifier = Modifier
 ) {
+    val dark = isAppDark()
+    val positive = balancePaise >= 0
+    val glow = when {
+        positive && dark -> Color(0xFF3FB27F)
+        positive -> Color(0xFFB8E6CC)
+        dark -> Color(0xFFC2485A)
+        else -> Color(0xFFF6C6CE)
+    }
+    val fraction = if (earnedPaise > 0) (spentPaise.toFloat() / earnedPaise).coerceIn(0f, 1f) else if (spentPaise > 0) 1f else 0f
+    val bar by animateFloatAsState(fraction, tween(700), label = "balanceBar")
+    val ink = MaterialTheme.colorScheme.onSurface
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
     Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        ),
+        border = glassBorder(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(28.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(24.dp)) {
+        Column(Modifier.cardGlow(glow, if (dark) 0.8f else 0.9f).padding(horizontal = 22.dp, vertical = 20.dp)) {
             Text(
-                text = "$monthLabel BALANCE".uppercase(),
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                text = tr("%1\$s · left", monthLabel).uppercase(),
+                color = muted,
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
+                letterSpacing = 1.2.sp
             )
-
             AnimatedContent(
                 targetState = balancePaise,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "BalanceAmount"
-            ) { targetBalance ->
+            ) { target ->
                 Text(
-                    text = formatMoney(targetBalance),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
+                    text = (if (target < 0) "−₹" else "₹") + formatMoney(kotlin.math.abs(target)),
+                    color = ink,
+                    fontSize = 38.sp,
+                    lineHeight = 44.sp,
+                    fontWeight = FontWeight.Normal,
+                    modifier = Modifier.padding(top = 18.dp, bottom = 12.dp)
                 )
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                StatPill(
-                    label = "Income",
-                    amountPaise = earnedPaise,
-                    color = IncomeGreen,
-                    bgColor = IncomeBg,
-                    isIncome = true,
-                    modifier = Modifier.weight(1f)
-                )
-                StatPill(
-                    label = "Spent",
-                    amountPaise = spentPaise,
-                    color = ExpenseRed,
-                    bgColor = ExpenseBg,
-                    isIncome = false,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatPill(
-    label: String,
-    amountPaise: Long,
-    color: Color,
-    bgColor: Color,
-    isIncome: Boolean,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
-        shape = RoundedCornerShape(18.dp),
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+            // Spent share of income
             Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(bgColor),
-                contentAlignment = Alignment.Center
+                Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
+                    .background(if (dark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.10f))
             ) {
-                Icon(
-                    imageVector = if (isIncome) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
-                    contentDescription = label,
-                    tint = color,
-                    modifier = Modifier.size(18.dp)
+                Box(
+                    Modifier.fillMaxWidth(bar).fillMaxHeight().clip(CircleShape)
+                        .background(if (fraction >= 0.9f) MaterialTheme.colorScheme.error else if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A))
                 )
             }
-
-            Spacer(Modifier.width(10.dp))
-
-            Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                AnimatedContent(
-                    targetState = amountPaise,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "StatAmount"
-                ) { targetAmount ->
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("%1\$s going out", "₹" + formatMoney(spentPaise)), style = MaterialTheme.typography.bodyMedium, color = muted)
+                    Text(tr("%1\$s coming in", "₹" + formatMoney(earnedPaise)), style = MaterialTheme.typography.bodyMedium, color = muted)
+                }
+                if (earnedPaise > 0) {
                     Text(
-                        text = formatMoney(targetAmount),
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = color
+                        tr("%1\$s%% spent", (fraction * 100).toInt()),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ink,
+                        modifier = Modifier.clip(CircleShape)
+                            .background(if (dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
             }
