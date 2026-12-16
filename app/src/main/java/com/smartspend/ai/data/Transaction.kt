@@ -28,7 +28,8 @@ data class Transaction(
     val originalAmountMinor: Long? = null, // amount in that currency's minor units (cents)
     val isTransfer: Boolean = false,      // money moved between your own accounts / to cash: not spend or income
     val transferManual: Boolean = false,  // user set isTransfer by hand; auto-detection leaves it alone
-    val paymentMode: PaymentMode? = null
+    val paymentMode: PaymentMode? = null,
+    val accountSuffix: String? = null     // last 4 digits of bank account or card, if known
 )
 
 enum class PaymentMode(private val english: String) {
@@ -36,10 +37,19 @@ enum class PaymentMode(private val english: String) {
     val label: String get() = com.smartspend.ai.i18n.tr(english)
 }
 
-/** Counts as spending: a debit that isn't a transfer between your own money. */
-val Transaction.isSpend: Boolean get() = type == TransactionType.DEBIT && !isTransfer
-/** Counts as income: a credit that isn't a transfer between your own money. */
-val Transaction.isIncome: Boolean get() = type == TransactionType.CREDIT && !isTransfer
+/** Counts as spending in expenses, balance, donut, and budgets (excludes transfers, and credit cards unless enabled). */
+val Transaction.isSpend: Boolean
+    get() = type == TransactionType.DEBIT && !isTransfer &&
+        (com.smartspend.ai.domain.ExpensePolicy.includeCreditCard || !isCreditCard)
+
+/** Counts as income in totals (excludes transfers, and credit cards unless enabled). */
+val Transaction.isIncome: Boolean
+    get() = type == TransactionType.CREDIT && !isTransfer &&
+        (com.smartspend.ai.domain.ExpensePolicy.includeCreditCard || !isCreditCard)
+
+/** A debit on a credit card (not a transfer), used for separate credit card summary display. */
+val Transaction.isCardSpend: Boolean
+    get() = type == TransactionType.DEBIT && isCreditCard && !isTransfer
 
 enum class TransactionType { DEBIT, CREDIT }
 /** STATEMENT = imported from a bank statement file. */
