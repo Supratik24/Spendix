@@ -33,7 +33,8 @@ data class Goal(
 data class MerchantRule(
     @PrimaryKey val merchantKey: String,
     val category: Category,
-    val customCategory: String? = null
+    val customCategory: String? = null,
+    val type: TransactionType? = null
 )
 
 /** A credit card statement parsed from SMS: amount due and due date. */
@@ -51,6 +52,20 @@ data class CardBill(
 
 fun merchantKey(merchant: String?): String? =
     merchant?.trim()?.lowercase()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotBlank() }
+
+private val vpaHandleExtractRegex = Regex("(?:to|from|by|towards|at|vpa)?\\s*([A-Za-z0-9._\\-]{3,}@[A-Za-z]{2,})", RegexOption.IGNORE_CASE)
+
+fun extractVpaHandle(rawBody: String?): String? {
+    if (rawBody.isNullOrBlank()) return null
+    return vpaHandleExtractRegex.find(rawBody)?.groupValues?.getOrNull(1)?.lowercase()?.trim()
+}
+
+/** Rule key prefers explicit shop name, falling back to unique QR/UPI VPA handle when unnamed. */
+fun ruleKeyFor(merchant: String?, rawBody: String?): String? {
+    val isGenericQr = merchant.equals(com.smartspend.ai.sms.Categorizer.QR_MERCHANT, ignoreCase = true)
+    if (!isGenericQr) merchantKey(merchant)?.let { return it }
+    return extractVpaHandle(rawBody)?.let { "vpa:$it" }
+}
 
 @Dao
 interface PlanningDao {
@@ -70,6 +85,8 @@ interface PlanningDao {
     @Query("SELECT * FROM merchant_rules") suspend fun getRules(): List<MerchantRule>
     @Query("SELECT * FROM merchant_rules WHERE merchantKey = :key") suspend fun getRule(key: String): MerchantRule?
     @Upsert suspend fun upsertRule(rule: MerchantRule)
+    @Query("UPDATE merchant_rules SET customCategory = :newName WHERE customCategory = :oldName") suspend fun renameCustomCategory(oldName: String, newName: String)
+    @Query("UPDATE merchant_rules SET customCategory = NULL WHERE customCategory = :name") suspend fun clearCustomCategory(name: String)
 
     // Card bills
     @Query("SELECT * FROM card_bills ORDER BY dueDate DESC") fun observeCardBills(): Flow<List<CardBill>>
