@@ -39,12 +39,20 @@ object PaymentModes {
 object TransferDetector {
     private const val DAY = 86_400_000L
 
+    private val explicitBillHint = Regex(
+        "\\b(?:credit\\s*card\\s+(?:bill\\s+)?payment|cc\\s+(?:bill\\s+)?payment|card\\s+bill\\s+payment)\\b",
+        RegexOption.IGNORE_CASE
+    )
     private val cardBillPayment = Regex(
-        "(?:payment|paid|pymt)\\s+(?:of\\s+)?(?:rs\\.?|inr|₹)?\\s*[0-9,.]*\\s*(?:has\\s+been\\s+)?(?:received|credited|made|done)?\\s*" +
-            "(?:towards|to|for|on)\\s+(?:your\\s+)?(?:\\w+\\s+)?(?:bank\\s+)?credit\\s*card" +
-            "|credit\\s*card\\s+(?:bill\\s+)?payment|\\bcc\\s+(?:bill\\s+)?payment|card\\s+bill\\s+payment" +
-            "|payment\\s+received\\s+(?:on|for)\\s+(?:your\\s+)?(?:\\w+\\s+)?card" +
-            "|towards\\s+(?:the\\s+)?(?:payment\\s+of\\s+)?(?:your\\s+)?(?:\\w+\\s+){0,3}credit\\s*card",
+        "(?:payment|paid|pymt)\\s+(?:of\\s+)?(?:rs\\.?|inr|₹)?\\s*[0-9,.]*\\s*(?:has\\s+been\\s+)?(?:received|credited)\\s*" +
+            "(?:towards|to|for|on)\\s+(?:your\\s+)?(?:\\w+\\s+){0,3}(?:bank\\s+)?credit\\s*card" +
+            "|credit\\s*card\\s+(?:bill\\s+)?(?:payment|dues|bill)\\b|\\bcc\\s+(?:bill\\s+)?payment\\b|\\bcard\\s+bill\\s+payment\\b" +
+            "|payment\\s+received\\s+(?:on|for|towards)\\s+(?:your\\s+)?(?:\\w+\\s+){0,3}card" +
+            "|(?:towards\\s+(?:the\\s+)?(?:payment\\s+of\\s+)?(?:your\\s+)?(?:\\w+\\s+){0,3}(?:bank\\s+)?credit\\s*card)",
+        RegexOption.IGNORE_CASE
+    )
+    private val bankToCardBill = Regex(
+        "\\b(?:debited\\s+from|from)\\s+(?:your\\s+)?(?:\\w+\\s+){0,3}(?:a/c|acct|account)\\b.*?\\btowards\\b.*?credit\\s*card",
         RegexOption.IGNORE_CASE
     )
     private val credMerchant = Regex("^\\s*cred(?:\\s+club)?\\s*$", RegexOption.IGNORE_CASE)
@@ -54,30 +62,49 @@ object TransferDetector {
         t.type == TransactionType.DEBIT && t.source != TransactionSource.MANUAL &&
             (t.paymentMode == PaymentMode.ATM || PaymentModes.infer(t) == PaymentMode.ATM)
 
-    fun isCardBillPayment(t: Transaction): Boolean {
+    fun isCardBillPayment(
+        t: Transaction,
+        includeCardSpendsInExpenses: Boolean = ExpensePolicy.includeCreditCard
+    ): Boolean {
         val body = t.rawBody ?: return false
         if (t.type == TransactionType.CREDIT && t.isCreditCard &&
             Regex("\\bpayment\\b", RegexOption.IGNORE_CASE).containsMatchIn(body) && !salaryOrRefund.containsMatchIn(body)) return true
-        return cardBillPayment.containsMatchIn(body) || (t.type == TransactionType.DEBIT && credMerchant.matches(t.merchant ?: ""))
+        // When card swipes are excluded from Expenses, bank debits paying the credit card bill ARE real bank expenses.
+        if (!includeCardSpendsInExpenses && t.type == TransactionType.DEBIT && !t.isCreditCard) return false
+        if (t.type == TransactionType.DEBIT && credMerchant.matches(t.merchant ?: "")) return true
+        if (t.type == TransactionType.DEBIT && t.isCreditCard && !explicitBillHint.containsMatchIn(body) && !bankToCardBill.containsMatchIn(body)) {
+            return false
+        }
+        return cardBillPayment.containsMatchIn(body) || bankToCardBill.containsMatchIn(body)
     }
 
     /** Ids of transactions that should be treated as transfers (ignores what the user set by hand). */
-    fun detect(txns: List<Transaction>): Set<Long> {
+    fun detect(
+        txns: List<Transaction>,
+        includeCardSpendsInExpenses: Boolean = ExpensePolicy.includeCreditCard
+    ): Set<Long> {
         val result = mutableSetOf<Long>()
         val sms = txns.filter { it.source != TransactionSource.MANUAL } // SMS and imported statements
-        sms.forEach { t -> if (isAtmWithdrawal(t) || isCardBillPayment(t)) result += t.id }
+        sms.forEach { t -> if (isAtmWithdrawal(t) || isCardBillPayment(t, includeCardSpendsInExpenses)) result += t.id }
 
         // Same reference number on a debit and a credit → money moved between own accounts
-        sms.filter { it.refId != null }.groupBy { it.refId }.values.forEach { group ->
-            if (group.any { it.type == TransactionType.DEBIT } && group.any { it.type == TransactionType.CREDIT }) {
-                group.forEach { result += it.id }
+        sms.filter { it.refId != null && (includeCardSpendsInExpenses || !it.isCreditCard) }
+            .groupBy { it.refId }.values.forEach { group ->
+                if (group.any { it.type == TransactionType.DEBIT } && group.any { it.type == TransactionType.CREDIT }) {
+                    group.forEach { result += it.id }
+                }
             }
-        }
 
         // Debit from account A matched by an equal credit into a different account B within 2 days
-        val credits = sms.filter { it.type == TransactionType.CREDIT && it.id !in result && !salaryOrRefund.containsMatchIn(it.rawBody ?: "") }
-            .sortedBy { it.occurredAt }.toMutableList()
-        sms.filter { it.type == TransactionType.DEBIT && it.id !in result }.sortedBy { it.occurredAt }.forEach { d ->
+        val credits = sms.filter {
+            it.type == TransactionType.CREDIT && it.id !in result &&
+                (includeCardSpendsInExpenses || !it.isCreditCard) &&
+                !salaryOrRefund.containsMatchIn(it.rawBody ?: "")
+        }.sortedBy { it.occurredAt }.toMutableList()
+        sms.filter {
+            it.type == TransactionType.DEBIT && it.id !in result &&
+                (includeCardSpendsInExpenses || !it.isCreditCard)
+        }.sortedBy { it.occurredAt }.forEach { d ->
             val dAcc = accountKey(d) ?: return@forEach
             val match = credits.firstOrNull { c ->
                 c.amountPaise == d.amountPaise && abs(c.occurredAt - d.occurredAt) <= 2 * DAY &&
@@ -93,7 +120,7 @@ object TransferDetector {
 
     /** Bank + last 4 digits, only when the last 4 digits are known. */
     private fun accountKey(t: Transaction): String? {
-        val last4 = AccountsAnalyzer.last4(t.rawBody ?: return null) ?: return null
+        val last4 = t.accountSuffix ?: AccountsAnalyzer.last4(t.rawBody ?: return null) ?: return null
         return AccountsAnalyzer.bankFromSender(t.sender) + "|" + last4 + "|" + t.isCreditCard
     }
 }
