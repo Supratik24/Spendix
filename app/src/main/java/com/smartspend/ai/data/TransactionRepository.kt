@@ -18,32 +18,43 @@ class TransactionRepository(private val dao: TransactionDao, val planning: Plann
         }
     }
 
-    /** Applies a learned merchant rule (if any) before saving an auto-detected transaction. */
+    /** Applies a learned merchant or VPA rule (if any) before saving an auto-detected transaction. */
     suspend fun applyMerchantRule(txn: Transaction): Transaction {
-        val key = merchantKey(txn.merchant) ?: return txn
+        val key = ruleKeyFor(txn.merchant, txn.rawBody) ?: return txn
         val rule = planning.getRule(key) ?: return txn
+        if (rule.type != null && rule.type != txn.type) return txn
+        if (rule.type == null && txn.type == TransactionType.DEBIT && (rule.category == Category.INCOME || rule.category == Category.REFUND)) return txn
         return txn.copy(category = rule.category, customCategory = rule.customCategory)
     }
-    suspend fun learnMerchantRule(merchant: String?, category: Category, customCategory: String?) {
-        // QR payments are many different shops under one label: nothing to learn
-        if (merchant.equals(com.smartspend.ai.sms.Categorizer.QR_MERCHANT, ignoreCase = true)) return
-        val key = merchantKey(merchant) ?: return
-        planning.upsertRule(MerchantRule(key, category, customCategory))
+    suspend fun learnMerchantRule(
+        merchant: String?,
+        category: Category,
+        customCategory: String?,
+        type: TransactionType? = null,
+        rawBody: String? = null
+    ) {
+        val key = ruleKeyFor(merchant, rawBody) ?: return
+        planning.upsertRule(MerchantRule(key, category, customCategory, type))
     }
 
     /**
-     * After you change one transaction's category, moves your other spends at the same shop too.
+     * After you change one transaction's category, moves your other payments at the same shop or VPA too.
      * Returns how many others changed.
      */
-    suspend fun applyCategoryToMerchant(sourceId: Long, merchant: String?, category: Category, customCategory: String?): Int {
-        if (merchant.equals(com.smartspend.ai.sms.Categorizer.QR_MERCHANT, ignoreCase = true)) return 0
-        val key = merchantKey(merchant) ?: return 0
-        if (category == Category.INCOME || category == Category.REFUND) return 0
+    suspend fun applyCategoryToMerchant(
+        sourceId: Long,
+        merchant: String?,
+        category: Category,
+        customCategory: String?,
+        type: TransactionType = TransactionType.DEBIT,
+        rawBody: String? = null
+    ): Int {
+        val key = ruleKeyFor(merchant, rawBody) ?: return 0
         val ids = dao.getAll().filter {
-            it.id != sourceId && it.type == TransactionType.DEBIT && merchantKey(it.merchant) == key &&
+            it.id != sourceId && it.type == type && ruleKeyFor(it.merchant, it.rawBody) == key &&
                 (it.category != category || it.customCategory != customCategory)
         }.map { it.id }
-        if (ids.isNotEmpty()) dao.updateCategoryMany(ids, category, customCategory)
+        if (ids.isNotEmpty()) dao.updateCategoryMany(ids, category, customCategory, type)
         return ids.size
     }
     suspend fun updateReceipt(id: Long, path: String?) = dao.updateReceipt(id, path)
@@ -106,7 +117,36 @@ class TransactionRepository(private val dao: TransactionDao, val planning: Plann
      */
     suspend fun reclassify() {
         val all = dao.getAll()
+        val purgeIds = mutableListOf<Long>()
+        val upgradeCardIds = mutableListOf<Long>()
         all.forEach { t ->
+            if (t.source == TransactionSource.SMS && !t.rawBody.isNullOrBlank()) {
+                if (com.smartspend.ai.sms.FinancialSmsParser.isRejectedNonTransaction(t.rawBody)) {
+                    purgeIds += t.id
+                    return@forEach
+                }
+                val reparsed = com.smartspend.ai.sms.FinancialSmsParser.parse(t.sender, t.rawBody, t.occurredAt)
+                if (reparsed != null) {
+                    if (!t.isCreditCard && reparsed.isCreditCard) upgradeCardIds += t.id
+                    if (!reparsed.merchant.isNullOrBlank() &&
+                        !reparsed.merchant.equals(com.smartspend.ai.sms.Categorizer.QR_MERCHANT, ignoreCase = true) &&
+                        (t.merchant.isNullOrBlank() ||
+                            t.merchant.equals(com.smartspend.ai.sms.Categorizer.QR_MERCHANT, ignoreCase = true) ||
+                            (com.smartspend.ai.sms.Categorizer.brandOf(reparsed.merchant) != null && reparsed.merchant != t.merchant))
+                    ) {
+                        dao.updateMerchant(t.id, reparsed.merchant)
+                    }
+                    if (t.accountSuffix.isNullOrBlank() && !reparsed.accountSuffix.isNullOrBlank()) {
+                        dao.updateAccountSuffix(t.id, reparsed.accountSuffix)
+                    }
+                }
+            }
+        }
+        if (purgeIds.isNotEmpty()) dao.purgeSmsByIds(purgeIds)
+        if (upgradeCardIds.isNotEmpty()) dao.updateCreditCardMany(upgradeCardIds, true)
+
+        val current = dao.getAll()
+        current.forEach { t ->
             if (t.paymentMode == null && t.source != TransactionSource.MANUAL) {
                 com.smartspend.ai.domain.PaymentModes.infer(t)?.let { dao.updatePaymentMode(t.id, it) }
             }
@@ -122,7 +162,42 @@ class TransactionRepository(private val dao: TransactionDao, val planning: Plann
 
     suspend fun setTransfer(ids: List<Long>, isTransfer: Boolean) = dao.updateTransfer(ids, isTransfer, manual = true)
     suspend fun setPaymentMode(id: Long, mode: PaymentMode?) = dao.updatePaymentMode(id, mode)
-    suspend fun setCategoryMany(ids: List<Long>, category: Category, customCategory: String?) = dao.updateCategoryMany(ids, category, customCategory)
+    suspend fun setCategoryMany(ids: List<Long>, category: Category, customCategory: String?, type: TransactionType) =
+        dao.updateCategoryMany(ids, category, customCategory, type)
+
+    suspend fun renameCustomCategory(oldName: String, newName: String) {
+        dao.renameCustomCategory(oldName, newName)
+        planning.renameCustomCategory(oldName, newName)
+        money.renameScheduledCustomCategory(oldName, newName)
+        money.renameTemplateCustomCategory(oldName, newName)
+    }
+
+    suspend fun clearCustomCategory(name: String) {
+        dao.clearCustomCategory(name)
+        planning.clearCustomCategory(name)
+        money.clearScheduledCustomCategory(name)
+        money.clearTemplateCustomCategory(name)
+    }
+
+    suspend fun renameTag(oldTag: String, newTag: String) {
+        dao.getAll().forEach { t ->
+            val tags = t.tags?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() } ?: return@forEach
+            if (oldTag in tags) {
+                val updated = tags.map { if (it == oldTag) newTag else it }.distinct().joinToString(",").ifBlank { null }
+                dao.updateTags(t.id, updated)
+            }
+        }
+    }
+
+    suspend fun deleteTag(tag: String) {
+        dao.getAll().forEach { t ->
+            val tags = t.tags?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() } ?: return@forEach
+            if (tag in tags) {
+                val updated = tags.filter { it != tag }.joinToString(",").ifBlank { null }
+                dao.updateTags(t.id, updated)
+            }
+        }
+    }
     suspend fun getByIds(ids: List<Long>) = dao.getByIds(ids)
     /** Puts rows back (undo / backup restore) and forgets that they were deleted. */
     suspend fun restoreAll(txns: List<Transaction>): List<Long> {
@@ -150,17 +225,30 @@ class TransactionRepository(private val dao: TransactionDao, val planning: Plann
      * Bills → Rent, ...). Rows whose merchant has a rule the user taught are left alone.
      */
     suspend fun recategorize(): Int {
-        val rules = planning.getRules().mapTo(HashSet()) { it.merchantKey }
+        val rulesByKey = planning.getRules().associateBy { it.merchantKey }
         var changed = 0
         dao.getAll().forEach { t ->
             if (t.source == TransactionSource.MANUAL || t.customCategory != null || t.type != TransactionType.DEBIT) return@forEach
-            if (merchantKey(t.merchant)?.let { it in rules } == true) return@forEach
+            val key = ruleKeyFor(t.merchant, t.rawBody)
+            val rule = key?.let { rulesByKey[it] }
+            if (rule != null) {
+                val compatible = (rule.type == null || rule.type == t.type) &&
+                    !(rule.type == null && t.type == TransactionType.DEBIT && (rule.category == Category.INCOME || rule.category == Category.REFUND))
+                if (compatible && (t.category == Category.OTHER || t.category == Category.TRANSFER) &&
+                    (t.category != rule.category || t.customCategory != rule.customCategory)
+                ) {
+                    dao.updateCategory(t.id, rule.category, rule.customCategory, t.type)
+                    changed++
+                }
+                return@forEach
+            }
             // Tidy names saved by older versions ("Meesho Payu" -> "Meesho", "Decathlonsports" -> "Decathlon")
             if (t.source == TransactionSource.SMS) {
                 com.smartspend.ai.sms.Categorizer.brandOf(t.merchant)?.takeIf { it != t.merchant }?.let { dao.updateMerchant(t.id, it) }
             }
             val fresh = com.smartspend.ai.sms.Categorizer.classify(t.merchant, t.rawBody.orEmpty(), t.type)
-            if (fresh != t.category && com.smartspend.ai.sms.Categorizer.mayReplace(t.category, fresh)) {
+            val recoverMisclassifiedCard = t.isCreditCard && !t.isTransfer && t.category == Category.TRANSFER && fresh != Category.TRANSFER
+            if (fresh != t.category && (com.smartspend.ai.sms.Categorizer.mayReplace(t.category, fresh) || recoverMisclassifiedCard)) {
                 dao.updateCategory(t.id, fresh, null, t.type); changed++
             }
         }
