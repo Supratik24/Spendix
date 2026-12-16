@@ -114,4 +114,8 @@ interface MoneyDao {
     @Upsert suspend fun upsertTemplate(t: QuickTemplate): Long
     @Query("UPDATE quick_templates SET useCount = useCount + 1 WHERE id = :id") suspend fun bumpTemplate(id: Long)
     @Query("DELETE FROM quick_templates WHERE id = :id") suspend fun deleteTemplate(id: Long)
+    @Query("UPDATE scheduled_txns SET customCategory = :newName WHERE customCategory = :oldName") suspend fun renameScheduledCustomCategory(oldName: String, newName: String)
+    @Query("UPDATE scheduled_txns SET customCategory = NULL WHERE customCategory = :name") suspend fun clearScheduledCustomCategory(name: String)
+    @Query("UPDATE quick_templates SET customCategory = :newName WHERE customCategory = :oldName") suspend fun renameTemplateCustomCategory(oldName: String, newName: String)
+    @Query("UPDATE quick_templates SET customCategory = NULL WHERE customCategory = :name") suspend fun clearTemplateCustomCategory(name: String)
 }
