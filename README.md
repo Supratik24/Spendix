@@ -1,26 +1,26 @@
-# Spendix 
+# Spendix
 
-An Android-first, privacy-first personal finance tracker for India. Spendix turns financial SMS alerts into local, structured INR transactions.
+An Android-first, privacy-first personal finance tracker for India. Spendix turns bank, card, UPI, and wallet SMS alerts (plus CSV/PDF statements) into structured local INR transactions.
 
-## What is included
+## Key Features
 
-- Android SMS broadcast receiver for future bank, card, UPI, wallet, transfer and ATM alerts
-- Optional one-time local SMS import after the user grants permission
-- Deterministic parser with OTP/statement filtering and SHA-256 duplicate protection
-- On-device rules-based categorizer for common Indian merchants and transaction types
-- Room database; no server, account, analytics SDK, or financial data upload
-- Jetpack Compose dashboard with income, spending, balance, recent activity, and a top-category insight
-- Live month-level pie breakdown, manual transactions, category corrections, and transaction deletion
-- Idempotent SMS re-sync: already processed messages are ignored
+- **Automatic SMS Tracking & Rescan**: Broadcast receiver + WorkManager rescan for debit, credit, UPI, card, wallet, transfer, and ATM alerts with OTP/promotional filtering, SMS body date extraction, and multi-layer duplicate protection.
+- **Smart Categorization & Custom Rules**: Deterministic rule engine and merchant learning with built-in spend/credit categories, custom spend/credit categories, tags, and account nicknames.
+- **Billing Cycles & Analytics**: Configurable billing cycle start day, spending donut breakdown, custom category tracking, daily/monthly comparisons, heatmaps, splits/IOUs, cash wallet tracker, and net worth.
+- **Planning & Reminders**: Category budgets (with rollover options and 80%/100% alerts), savings goals, recurring bill detection, scheduled entries, and weekly summary notifications.
+- **Export, Import & Backups**: Scoped-storage PDF & CSV statement export, CSV/PDF bank statement importer, manual JSON backup/restore, and optional automatic weekly SAF folder backup.
+- **Privacy & Controls**: Biometric/PIN app lock, offline sign-in bypass, English & Hindi (`hi.json`) localization, home-screen widget, and on-device financial advisor with optional user-provided Claude API Q&A.
 
-## Privacy and Play policy note
+## Privacy Note
 
-The app asks for `READ_SMS` only to import historical messages and `RECEIVE_SMS` for automatic tracking. Google Play tightly restricts these permissions: before public Play distribution, ensure the product qualifies for the applicable SMS permission declaration and complete Play Console review. The app deliberately does not store raw SMS bodies after parsing.
+- By default, all SMS parsing and transaction storage stay 100% locally on your device in an encrypted-at-rest OS sandbox (`Room` SQLite).
+- The app requests `READ_SMS` and `RECEIVE_SMS` strictly for local historical import and real-time transaction tracking.
+- If you explicitly opt in by entering your own Claude API key inside Account Settings, only your question and compact monthly totals/summaries (never raw SMS bodies) are sent to Anthropic's API.
 
 ## Open in Android Studio
 
-Open this directory as a Gradle project, allow Android Studio to install the configured Android SDK/Gradle dependencies, then run on an Android 8.0+ device. Grant SMS access through the in-app prompt to enable automatic detection.
+Open this directory as a Gradle project (`compileSdk 35`, `minSdk 26`), build or run on an Android 8.0+ device, and grant SMS access when prompted (or continue offline and add manual/CSV entries).
 
-## Why Spendix is 100% Safe & Secure: 
+## Repository
 
-Spendix is a custom, personal finance app built entirely from scratch on my own computer. Unlike commercial apps, it has absolutely no hidden tracking, no ads, and no external cloud servers. The app is 100% offline—it processes and stores all your financial data locally inside a private database on your phone. Because it was compiled directly by me and not downloaded from the Google Play Store, Android's automated security systems flag the digital signature as 'unknown.' However, the app is completely free from malware, viruses, or data collection. Your data never leaves your device.
+Source code & releases: <https://github.com/Supratik24/Spendix>
