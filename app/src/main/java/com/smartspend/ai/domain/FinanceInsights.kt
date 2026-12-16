@@ -6,6 +6,7 @@ import com.smartspend.ai.data.Transaction
 import com.smartspend.ai.data.TransactionType
 import com.smartspend.ai.data.parseSplitInfo
 import com.smartspend.ai.data.SplitEntry
+import com.smartspend.ai.data.isIncome
 import com.smartspend.ai.data.isSpend
 import java.time.Instant
 import java.time.YearMonth
@@ -143,7 +144,7 @@ object AccountsAnalyzer {
         "FED" to "Federal", "AUBANK" to "AU Bank", "RBL" to "RBL", "BOI" to "Bank of India",
         "IOB" to "IOB", "CENTRAL" to "Central Bank", "PAYTM" to "Paytm", "AMEX" to "Amex",
         "SCB" to "Standard Chartered", "CITI" to "Citi", "HSBC" to "HSBC", "JUPITER" to "Jupiter",
-        "FI" to "Fi"
+        "ONECARD" to "OneCard", "FI" to "Fi"
     )
 
     private val last4Regex = Regex(
@@ -165,9 +166,9 @@ object AccountsAnalyzer {
 
     /** Same key as [AccountSummary.key] for the account this transaction belongs to. */
     fun keyOf(t: Transaction): String? {
-        val body = t.rawBody ?: return null
-        if (t.sender == null) return null
-        return "${bankFromSender(t.sender)}|${last4(body)}|${t.isCreditCard}"
+        val suf = t.accountSuffix ?: t.rawBody?.let(::last4)
+        if (t.sender == null && suf == null) return null
+        return "${bankFromSender(t.sender)}|$suf|${t.isCreditCard}"
     }
 
     fun last4(body: String): String? = last4Regex.find(body)?.groupValues?.get(1)
@@ -177,10 +178,10 @@ object AccountsAnalyzer {
 
     fun summarize(txns: List<Transaction>): List<AccountSummary> {
         data class Acc(val bank: String, val last4: String?, val isCard: Boolean)
-        return txns.filter { it.sender != null && it.rawBody != null }
-            .groupBy { Acc(bankFromSender(it.sender), last4(it.rawBody!!), it.isCreditCard) }
+        return txns.filter { (it.sender != null && it.rawBody != null) || it.accountSuffix != null }
+            .groupBy { Acc(bankFromSender(it.sender), it.accountSuffix ?: it.rawBody?.let(::last4), it.isCreditCard) }
             .map { (acc, list) ->
-                val latestWithBalance = list.filter { !acc.isCard }
+                val latestWithBalance = list.filter { !acc.isCard && it.rawBody != null }
                     .sortedByDescending { it.occurredAt }
                     .firstNotNullOfOrNull { t -> balance(t.rawBody!!)?.let { t.occurredAt to it } }
                 AccountSummary(
@@ -190,12 +191,45 @@ object AccountsAnalyzer {
                     isCard = acc.isCard,
                     balancePaise = latestWithBalance?.second,
                     balanceAt = latestWithBalance?.first,
-                    spentPaise = list.filter { it.type == TransactionType.DEBIT }.sumOf { it.amountPaise },
-                    receivedPaise = list.filter { it.type == TransactionType.CREDIT }.sumOf { it.amountPaise },
+                    spentPaise = list.filter { it.type == TransactionType.DEBIT && !it.isTransfer }.sumOf { it.ownSharePaise() },
+                    receivedPaise = list.filter { it.type == TransactionType.CREDIT && !it.isTransfer }.sumOf { it.amountPaise },
                     txnCount = list.size
                 )
             }
             .sortedByDescending { it.txnCount }
+    }
+}
+
+/** Optional user-set labels for detected bank/card accounts, stored in spendix_prefs. */
+object AccountNicknames {
+    private const val PREF_KEY = "account_nicknames"
+
+    fun load(context: android.content.Context): Map<String, String> = parse(
+        context.getSharedPreferences("spendix_prefs", android.content.Context.MODE_PRIVATE).getString(PREF_KEY, null)
+    )
+
+    fun save(context: android.content.Context, key: String, nickname: String?): Map<String, String> {
+        val prefs = context.getSharedPreferences("spendix_prefs", android.content.Context.MODE_PRIVATE)
+        val map = load(context).toMutableMap()
+        val clean = nickname?.trim()?.ifBlank { null }
+        if (clean == null) map.remove(key) else map[key] = clean
+        val obj = org.json.JSONObject()
+        map.forEach { (k, v) -> obj.put(k, v) }
+        prefs.edit().putString(PREF_KEY, obj.toString()).apply()
+        return map
+    }
+
+    fun parse(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val o = org.json.JSONObject(raw)
+            buildMap { o.keys().forEach { k -> put(k, o.getString(k)) } }
+        }.getOrDefault(emptyMap())
+    }
+
+    fun display(summary: AccountSummary, nicknames: Map<String, String>): String {
+        val nick = nicknames[summary.key]?.takeIf { it.isNotBlank() } ?: return summary.label
+        return summary.last4?.let { "$nick ••$it" } ?: nick
     }
 }
 
