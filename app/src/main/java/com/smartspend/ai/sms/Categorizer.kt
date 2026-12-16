@@ -24,15 +24,15 @@ object Categorizer {
                 "zepto", "blinkit", "instamart", "swiggy instamart", "bigbasket", "big basket", "bb daily", "bbdaily", "dunzo", "dmart", "avenue supermarts",
                 "grofers", "spencers", "spencer s", "jiomart", "country delight", "milkbasket", "kirana", "nature s basket", "more retail", "more supermarket",
                 "ratnadeep", "star bazaar", "reliance fresh", "smart bazaar", "reliance smart", "licious", "freshtohome", "amazon fresh", "flipkart minutes",
-                "flipkart supermart", "big bazaar", "easyday", "vishal mega mart", "lulu hypermarket", "supermarket", "hypermarket", "grocery", "groceries", "provision store"),
-            listOf("milk", "dairy", "vegetables", "fruits", "provisions", "mart")),
+                "flipkart supermart", "big bazaar", "easyday", "vishal mega mart", "lulu hypermarket", "supermarket", "super market", "big market", "hypermarket", "grocery", "groceries", "provision store", "superstore", "sabzi"),
+            listOf("milk", "dairy", "vegetables", "fruits", "provisions", "mart", "paneer", "eggs")),
         Rule(Category.FOOD,
             listOf("zomatoonline", "swiggyfood", "bundl", "bundl technologies", "dineout", "eazydiner", "chai point", "chai sutta bar", "burger singh", "la pinoz", "lapinoz", "oven story", "ovenstory", "mojo pizza", "wendys", "popeyes", "krispy kreme", "sagar ratna", "a2b", "adyar ananda bhavan", "paradise biryani", "meghana foods", "smoke house deli", "irani cafe", "nandos", "california burrito", "pizza express", "kwality walls", "amul",
                 "swiggy", "zomato", "eatsure", "eatclub", "restaurant", "restaurants", "cafe", "starbucks", "mcdonald", "mcdonalds", "burger king", "pizza hut",
                 "kfc", "domino", "dominos", "taco bell", "faasos", "behrouz", "box8", "rebel foods", "subway", "haldiram", "haldirams", "chaayos", "third wave coffee",
-                "blue tokai", "barbeque nation", "wow momo", "biryani", "dhaba", "bakery", "bakers", "pastry", "sweets", "cafe coffee day", "ccd", "theobroma",
-                "baskin robbins", "naturals ice cream", "dunkin", "costa coffee", "tim hortons", "magicpin", "food court", "canteen", "mess", "tiffin"),
-            listOf("food", "foods", "dining", "coffee", "tea", "kitchen", "eatery", "pizza", "burger")),
+                "blue tokai", "barbeque nation", "wow momo", "biryani", "dhaba", "bakery", "bakers", "pastry", "sweets", "mithai", "cafe coffee day", "ccd", "theobroma",
+                "baskin robbins", "naturals ice cream", "dunkin", "costa coffee", "tim hortons", "magicpin", "food court", "canteen", "mess", "tiffin", "snacks", "juice"),
+            listOf("food", "foods", "dining", "coffee", "tea", "chai", "kitchen", "eatery", "pizza", "burger", "sweet")),
         Rule(Category.FUEL,
             listOf("petrol", "diesel", "fuel", "hpcl", "bpcl", "iocl", "indian oil", "indianoil", "bharat petroleum", "hindustan petroleum", "shell", "nayara",
                 "jio bp", "filling station", "fuel station", "petrol pump", "service station", "cng"), listOf("petroleum")),
@@ -137,9 +137,10 @@ object Categorizer {
     private val incomeWords = listOf("salary", "sal", "payroll", "stipend", "dividend", "interest", "int pd", "wages", "bonus", "incentive", "commission", "pension", "rent received")
     private val refundWords = listOf("refund", "refunded", "cashback", "cash back", "reversal", "reversed", "returned", "credited back", "reimbursement", "chargeback")
 
-    /** Payment gateways that show up glued onto shop handles ("meesho.payu@", "ajio.rzp@"); they say nothing about the shop. */
-    val gatewayWords = setOf("rzp", "razorpay", "payu", "payumoney", "cashfree", "cf", "ccavenue", "billdesk", "juspay", "pinelabs", "phonepe", "paytm", "upi",
-        "pg", "online", "pvt", "ltd", "limited", "pvtltd", "private", "india", "in", "inr", "payments", "payment", "pay", "merchant", "mer", "com", "co", "www")
+    /** Payment gateways and POS prefixes that show up glued onto shop handles ("meesho.payu@", "VPS*SWIGGY"); they say nothing about the shop. */
+    val gatewayWords = setOf("rzp", "razorpay", "payu", "pyu", "payumoney", "cashfree", "cf", "ccavenue", "billdesk", "juspay", "pinelabs", "phonepe", "paytm",
+        "upi", "pg", "online", "pvt", "ltd", "limited", "pvtltd", "private", "pri", "india", "in", "inr", "payments", "payment", "pay", "merchant", "mer",
+        "com", "co", "www", "vps", "vin", "pos", "ecom", "bil", "inb", "ind", "instamojo", "easebuzz", "airpay", "stripe", "bharatpe", "payglocal", "zaakpay", "mswipe")
 
     /**
      * Words that are ordinary vocabulary rather than one shop's name. They are matched as whole words only;
@@ -166,12 +167,20 @@ object Categorizer {
     private val multiWordBrands: List<String> by lazy { rules.flatMap { it.strong }.filter { ' ' in it && it !in genericWords }.sortedByDescending { it.length } }
     private val gluableSet: Set<String> by lazy { gluable.mapTo(HashSet()) { it.first } }
 
-    /** Brand keywords that start a longer word ("decathlon" in "decathlonsports"), found by looking up each word's beginnings. */
+    private val channelPrefixes = listOf("", "pos", "vps", "vin", "ecom", "upi", "pay", "bbps", "rzp")
+
+    /** Brand keywords that start a longer word ("decathlon" in "decathlonsports", or "poszomato" -> "zomato"). */
     private fun gluedKeywords(words: List<String>): Set<String> {
         val out = HashSet<String>()
-        for (w in words) for (len in 4 until w.length) {
-            val p = w.substring(0, len)
-            if (p in gluableSet) out.add(p)
+        for (raw in words) {
+            for (prefix in channelPrefixes) {
+                val w = if (prefix.isEmpty()) raw else if (raw.startsWith(prefix) && raw.length >= prefix.length + 4) raw.removePrefix(prefix) else continue
+                if (w in gluableSet) out.add(w)
+                for (len in 4 until w.length) {
+                    val p = w.substring(0, len)
+                    if (p in gluableSet) out.add(p)
+                }
+            }
         }
         return out
     }
@@ -196,7 +205,8 @@ object Categorizer {
      * "Decathlonsports" → "Decathlon", "Cashfree Purplle" → "Purplle"); null if none is known.
      */
     fun brandOf(merchant: String?): String? {
-        val toks = tokens(merchant ?: return null)
+        val raw = merchant ?: return null
+        val toks = tokens(raw)
         val first = toks.firstOrNull() ?: return null
         val joined = toks.joinToString(" ")
         // Multi-word brands first ("swiggy instamart", "tata cliq")
@@ -205,6 +215,11 @@ object Categorizer {
         if (first in gluableSet) return pretty(first)
         // Longest brand the word starts with
         for (len in first.length - 1 downTo 4) { val p = first.substring(0, len); if (p in gluableSet) return pretty(p) }
+        // POS / bank gateway prefix with "*" (e.g. "PNB*IRCTC Ticketing", "PYU*MYNTRA")
+        if ('*' in raw) {
+            val afterStar = raw.substringAfter('*').trim()
+            if (afterStar.isNotEmpty()) brandOf(afterStar)?.let { return it }
+        }
         return null
     }
 
@@ -234,6 +249,37 @@ object Categorizer {
     private fun pad(kw: String): String = padded.getOrPut(kw) { norm(kw) }
     private fun has(text: String, kw: String) = text.contains(pad(kw))
 
+    private val cardSpendContextRegex = Regex(
+        "\\b(?:credit\\s*card|debit\\s*card|cc\\s*(?:no|ending|xxxx|\\*)|avl\\.?\\s*(?:credit\\s*)?l(?:i)?m(?:i)?t|upi/p2m|pos\\b|ecom\\b)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    private val cardBillHintRegex = Regex(
+        "\\b(?:credit\\s*card\\s+(?:bill\\s+)?payment|cc\\s+(?:bill\\s+)?payment|card\\s+bill\\s+payment)\\b|towards\\s+(?:the\\s+)?(?:payment\\s+of\\s+)?(?:your\\s+)?(?:\\w+\\s+){0,3}credit\\s*card",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun scoreCategories(merchant: String?, body: String, type: TransactionType): List<Pair<Category, Double>> {
+        if (type == TransactionType.CREDIT) return emptyList()
+        val m = norm(merchant.orEmpty())
+        val b = norm(body)
+        val glueTokens = (tokens(merchant.orEmpty()) + handles(body).flatMap { tokens(it) }).distinct()
+        val glued = gluedKeywords(glueTokens)
+        if (merchant?.equals(QR_MERCHANT, ignoreCase = true) == true && glued.isEmpty()) return emptyList()
+        return rules.mapNotNull { rule ->
+            var score = 0.0
+            for (kw in rule.strong) {
+                val spec = 1.0 + kw.length / 12.0
+                if (has(m, kw)) score += 3 * spec
+                else if (has(b, kw)) score += 1 * spec
+                else if (kw in glued) score += 2.5 * spec
+            }
+            for (kw in rule.weak) {
+                if (has(m, kw)) score += 0.6 else if (has(b, kw)) score += 0.2
+            }
+            if (score > 0.0) rule.category to score else null
+        }.sortedByDescending { it.second }
+    }
+
     fun classify(merchant: String?, body: String, type: TransactionType): Category {
         val m = norm(merchant.orEmpty())
         val b = norm(body)
@@ -245,27 +291,16 @@ object Categorizer {
                 else -> Category.INCOME
             }
         }
-        // Glued-together names: the merchant's words plus the shop handle(s) in the message
-        val glueTokens = (tokens(merchant.orEmpty()) + handles(body).flatMap { tokens(it) }).distinct()
-        val glued = gluedKeywords(glueTokens)
-        if (merchant?.equals(QR_MERCHANT, ignoreCase = true) == true && glued.isEmpty()) return Category.OTHER
-        var best: Category? = null
-        var bestScore = 0.0
-        for (rule in rules) {
-            var score = 0.0
-            for (kw in rule.strong) {
-                val spec = 1.0 + kw.length / 12.0
-                if (has(m, kw)) score += 3 * spec
-                else if (has(b, kw)) score += 1 * spec
-                else if (kw in glued) score += 2.5 * spec
-            }
-            for (kw in rule.weak) {
-                if (has(m, kw)) score += 0.6 else if (has(b, kw)) score += 0.2
-            }
-            if (score > bestScore) { bestScore = score; best = rule.category }
+        val scored = scoreCategories(merchant, body, type)
+        if (scored.isNotEmpty()) return scored.first().first
+        if (!com.smartspend.ai.domain.ExpensePolicy.includeCreditCard &&
+            (merchant?.trim()?.lowercase() in setOf("cred", "cred club") || body.contains("cred.club@", ignoreCase = true))
+        ) {
+            return Category.LOAN_EMI
         }
-        if (best != null) return best
-        if (transferWords.any { has(m + b, it) }) return Category.TRANSFER
+        if (merchant?.equals(QR_MERCHANT, ignoreCase = true) == true) return Category.OTHER
+        val isCardPurchase = cardSpendContextRegex.containsMatchIn(body) && !cardBillHintRegex.containsMatchIn(body)
+        if (!isCardPurchase && transferWords.any { has(m + b, it) }) return Category.TRANSFER
         return Category.OTHER
     }
 
