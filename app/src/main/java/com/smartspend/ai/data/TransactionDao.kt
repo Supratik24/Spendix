@@ -47,11 +47,26 @@ interface TransactionDao {
     @Query("UPDATE transactions SET isTransfer = :isTransfer, transferManual = :manual WHERE id IN (:ids)")
     suspend fun updateTransfer(ids: List<Long>, isTransfer: Boolean, manual: Boolean)
 
+    @Query("UPDATE transactions SET accountSuffix = :suffix WHERE id = :id")
+    suspend fun updateAccountSuffix(id: Long, suffix: String?)
+
+    @Query("DELETE FROM transactions WHERE source = 'SMS' AND id IN (:ids)")
+    suspend fun purgeSmsByIds(ids: List<Long>)
+
+    @Query("UPDATE transactions SET isCreditCard = :isCreditCard WHERE id IN (:ids)")
+    suspend fun updateCreditCardMany(ids: List<Long>, isCreditCard: Boolean)
+
     @Query("UPDATE transactions SET paymentMode = :mode WHERE id = :id")
     suspend fun updatePaymentMode(id: Long, mode: PaymentMode?)
 
-    @Query("UPDATE transactions SET category = :category, customCategory = :customCategory WHERE id IN (:ids)")
-    suspend fun updateCategoryMany(ids: List<Long>, category: Category, customCategory: String?)
+    @Query("UPDATE transactions SET category = :category, customCategory = :customCategory, type = :type WHERE id IN (:ids)")
+    suspend fun updateCategoryMany(ids: List<Long>, category: Category, customCategory: String?, type: TransactionType)
+
+    @Query("UPDATE transactions SET customCategory = :newName WHERE customCategory = :oldName")
+    suspend fun renameCustomCategory(oldName: String, newName: String)
+
+    @Query("UPDATE transactions SET customCategory = NULL WHERE customCategory = :name")
+    suspend fun clearCustomCategory(name: String)
 
     @Query("SELECT * FROM transactions WHERE id IN (:ids)")
     suspend fun getByIds(ids: List<Long>): List<Transaction>
@@ -106,16 +121,9 @@ interface TransactionDao {
         rawBody LIKE '%as per mandate%' OR
         rawBody LIKE '%nach debit%' OR
         rawBody LIKE '%ecs debit%' OR
-        rawBody LIKE '%standing instruction executed%' OR
-        rawBody LIKE '%auto-debit processed%' OR
-        rawBody LIKE '%auto-debit of%' OR
-        rawBody LIKE '%auto debit processed%' OR
         rawBody LIKE '%welcome bonus%' OR
         rawBody LIKE '%welcome credit%' OR
         rawBody LIKE '%sign-up bonus%' OR
-        rawBody LIKE '%annual fee%' OR
-        rawBody LIKE '%joining fee%' OR
-        rawBody LIKE '%renewal fee%' OR
         rawBody LIKE '%check your ledger%' OR
         rawBody LIKE '%check ledger for details%' OR
         rawBody LIKE '%please check your ledger%' OR
