@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.smartspend.ai.data.Category
+import com.smartspend.ai.data.TransactionType
 import com.smartspend.ai.ui.dialogs.CategoryDropdown
 
 /** Shown in place of the header while transactions are selected (long-press a row to start). */
@@ -26,7 +27,7 @@ fun BulkActionBar(
     count: Int,
     onClose: () -> Unit,
     onSelectAll: () -> Unit,
-    onSetCategory: (Category, String?) -> Unit,
+    onSetCategory: (Category, String?, TransactionType) -> Unit,
     onAddTag: (String) -> Unit,
     onMarkTransfer: (Boolean) -> Unit,
     onDelete: () -> Unit
@@ -63,11 +64,12 @@ fun BulkActionBar(
     if (showCategory) {
         var cat by remember { mutableStateOf(Category.OTHER) }
         var custom by remember { mutableStateOf<String?>(null) }
+        var selType by remember { mutableStateOf(TransactionType.DEBIT) }
         AlertDialog(
             onDismissRequest = { showCategory = false },
             title = { Text(tr("Category for %1\$s transactions", count)) },
-            text = { CategoryDropdown(selected = cat, selectedCustom = custom, onSelect = { c, cc, _ -> cat = c; custom = cc }) },
-            confirmButton = { TextButton(onClick = { showCategory = false; onSetCategory(cat, custom) }) { Text(tr("Apply")) } },
+            text = { CategoryDropdown(selected = cat, selectedCustom = custom, isCredit = null, onSelect = { c, cc, t -> cat = c; custom = cc; selType = t }) },
+            confirmButton = { TextButton(onClick = { showCategory = false; onSetCategory(cat, custom, selType) }) { Text(tr("Apply")) } },
             dismissButton = { TextButton(onClick = { showCategory = false }) { Text(tr("Cancel")) } }
         )
     }
