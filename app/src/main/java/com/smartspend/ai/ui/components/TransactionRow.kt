@@ -5,6 +5,7 @@ import com.smartspend.ai.ui.theme.pressScale
 
 import com.smartspend.ai.i18n.tr
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.background
@@ -30,7 +31,8 @@ fun TransactionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    onCategoryClick: (() -> Unit)? = null
 ) {
     val isCredit = transaction.type == TransactionType.CREDIT
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -54,11 +56,17 @@ fun TransactionRow(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Category Icon Badge
+            // Category Icon Badge (tap icon directly for 1-tap Axio-style recategorize)
             Surface(
                 color = if (selected) MaterialTheme.colorScheme.primary else categoryBg,
                 shape = CircleShape,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .then(
+                        if (!selected && onCategoryClick != null) Modifier.clickable(onClick = onCategoryClick)
+                        else Modifier
+                    )
             ) {
                 if (selected) Icon(
                     imageVector = androidx.compose.material.icons.Icons.Rounded.Check,
