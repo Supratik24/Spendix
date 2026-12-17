@@ -15,10 +15,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,9 +41,38 @@ fun SpendingBreakdown(
     highlightedCategory: Category?,
     onCategoryClick: (Category) -> Unit,
     onClearHighlight: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    customSpendingByName: List<Pair<String, Long>> = emptyList(),
+    selectedCustomCategory: String? = null,
+    onCustomCategoryClick: (String) -> Unit = {},
+    cardSpendingByCategory: List<Pair<Category, Long>> = emptyList(),
+    cardCustomSpendingByName: List<Pair<String, Long>> = emptyList(),
+    cardSpentPaise: Long = 0L,
+    combinedSpendingByCategory: List<Pair<Category, Long>> = emptyList(),
+    combinedCustomSpendingByName: List<Pair<String, Long>> = emptyList(),
+    combinedTotalPaise: Long = totalSpentPaise
 ) {
-    if (spendingByCategory.isEmpty()) return
+    val hasSeparateCard = cardSpentPaise > 0L && (cardSpendingByCategory.isNotEmpty() || cardCustomSpendingByName.isNotEmpty())
+    var scopeIdx by remember { mutableStateOf(0) }
+    val activeScope = if (hasSeparateCard) scopeIdx else 1
+
+    val displayCategories = when (activeScope) {
+        0 -> combinedSpendingByCategory.ifEmpty { spendingByCategory }
+        2 -> cardSpendingByCategory
+        else -> spendingByCategory
+    }
+    val displayCustom = when (activeScope) {
+        0 -> combinedCustomSpendingByName.ifEmpty { customSpendingByName }
+        2 -> cardCustomSpendingByName
+        else -> customSpendingByName
+    }
+    val displayTotal = when (activeScope) {
+        0 -> combinedTotalPaise
+        2 -> cardSpentPaise
+        else -> totalSpentPaise
+    }
+
+    if (displayCategories.isEmpty() && displayCustom.isEmpty() && !hasSeparateCard) return
 
     Card(border = com.smartspend.ai.ui.theme.glassBorder(), 
         shape = RoundedCornerShape(24.dp),
@@ -65,7 +98,7 @@ fun SpendingBreakdown(
                     )
                 }
 
-                AnimatedVisibility(visible = highlightedCategory != null) {
+                AnimatedVisibility(visible = highlightedCategory != null || selectedCustomCategory != null) {
                     SuggestionChip(
                         onClick = onClearHighlight,
                         label = { Text(tr("Clear filter"), fontSize = 11.sp) },
@@ -84,6 +117,30 @@ fun SpendingBreakdown(
                 }
             }
 
+            if (hasSeparateCard) {
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(tr("All"), tr("Bank"), tr("Card")).forEachIndexed { idx, label ->
+                        FilterChip(
+                            selected = scopeIdx == idx,
+                            onClick = { scopeIdx = idx },
+                            label = { Text(label, fontSize = 12.sp) },
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = when {
+                        scopeIdx == 2 -> tr("Credit card: ₹%1\$s (not in bank debits)", formatMoney(cardSpentPaise))
+                        scopeIdx == 1 -> tr("Bank debits: ₹%1\$s", formatMoney(totalSpentPaise))
+                        totalSpentPaise == 0L -> tr("Card: ₹%1\$s (not in bank debits)", formatMoney(cardSpentPaise))
+                        else -> tr("Bank ₹%1\$s · Card ₹%2\$s (card excluded from balance)", formatMoney(totalSpentPaise), formatMoney(cardSpentPaise))
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             Spacer(Modifier.height(18.dp))
 
             // Centered Donut Chart
@@ -92,8 +149,8 @@ fun SpendingBreakdown(
                 contentAlignment = Alignment.Center
             ) {
                 DonutChart(
-                    data = spendingByCategory,
-                    totalSpentPaise = totalSpentPaise,
+                    data = displayCategories,
+                    totalSpentPaise = displayTotal,
                     highlightedCategory = highlightedCategory,
                     onCategoryClick = onCategoryClick
                 )
@@ -103,15 +160,75 @@ fun SpendingBreakdown(
 
             // Category progress cards
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                spendingByCategory.forEach { (category, amount) ->
+                displayCategories.forEach { (category, amount) ->
                     CategoryProgressRow(
                         category = category,
                         amount = amount,
-                        totalSpent = totalSpentPaise,
+                        totalSpent = displayTotal,
                         isHighlighted = category == highlightedCategory,
                         isDimmed = highlightedCategory != null && category != highlightedCategory,
                         onClick = { onCategoryClick(category) }
                     )
+                }
+                if (displayCustom.isNotEmpty()) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 6.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                    )
+                    Text(
+                        text = tr("Custom categories"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    displayCustom.forEach { (name, amount) ->
+                        val isSel = selectedCustomCategory == name
+                        val pct = if (displayTotal > 0) ((amount * 100f) / displayTotal).toInt() else 0
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSel) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            else MaterialTheme.colorScheme.surface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .pressScale(0.98f)
+                                .clickable { onCustomCategoryClick(name) }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Label,
+                                    contentDescription = name,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = formatMoney(amount),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "$pct%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
