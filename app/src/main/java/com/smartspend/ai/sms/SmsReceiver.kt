@@ -53,8 +53,8 @@ class SmsReceiver : BroadcastReceiver() {
                 }
 
                 // Check 3: Account + Amount + Type + Day
-                val tsDay = (timestamp / 86_400_000L) * 86_400_000L
-                val acctSuffix = FinancialSmsParser.extractAccountSuffix(body)
+                val tsDay = (parsed.occurredAt / 86_400_000L) * 86_400_000L
+                val acctSuffix = parsed.accountSuffix ?: FinancialSmsParser.extractAccountSuffix(body)
                 if (acctSuffix != null) {
                     val acctDayKeys = listOf(
                         "${acctSuffix}|${txn.amountPaise}|${txn.type}|$tsDay",
@@ -63,7 +63,7 @@ class SmsReceiver : BroadcastReceiver() {
                     )
                     val existing = repository.getAll().filter { it.source == com.smartspend.ai.data.TransactionSource.SMS }
                     val existingKeys = existing.mapNotNull { eTxn ->
-                        val suf = FinancialSmsParser.extractAccountSuffix(eTxn.rawBody ?: "") ?: return@mapNotNull null
+                        val suf = eTxn.accountSuffix ?: FinancialSmsParser.extractAccountSuffix(eTxn.rawBody ?: "") ?: return@mapNotNull null
                         val eDay = (eTxn.occurredAt / 86_400_000L) * 86_400_000L
                         "${suf}|${eTxn.amountPaise}|${eTxn.type}|$eDay"
                     }.toSet()
@@ -75,6 +75,7 @@ class SmsReceiver : BroadcastReceiver() {
                 repository.save(txn)
                 repository.reclassify()
                 com.smartspend.ai.domain.BillingCycle.load(context)
+                com.smartspend.ai.domain.ExpensePolicy.load(context)
                 com.smartspend.ai.work.Alerts.onTransactionsChanged(context)
 
                 val prefs = context.getSharedPreferences("spendix_prefs", Context.MODE_PRIVATE)
