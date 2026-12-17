@@ -21,7 +21,8 @@ data class ParsedStatement(
     val rows: List<StatementRow>,
     val bank: String?,
     val accountLast4: String?,
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    val isCreditCard: Boolean = false
 )
 
 /**
@@ -120,7 +121,8 @@ object StatementParser {
         val meta = lines.take(maxOf(headerAt, 0) + 1).joinToString("\n")
         if (cols == null) {
             return ParsedStatement(emptyList(), detectBank(text), detectLast4(meta),
-                listOf(tr("Couldn't find the column headings (Date, Narration, Withdrawal/Deposit…). Is this a bank statement CSV?")))
+                listOf(tr("Couldn't find the column headings (Date, Narration, Withdrawal/Deposit…). Is this a bank statement CSV?")),
+                isCreditCard = detectIsCreditCard(text))
         }
         val c = cols
         val rows = mutableListOf<StatementRow>()
@@ -156,7 +158,7 @@ object StatementParser {
             if (balance != null) prevBalance = balance
         }
         val warnings = if (rows.isEmpty()) listOf(tr("Found the headings but no transactions under them.")) else emptyList()
-        return ParsedStatement(rows, detectBank(text), detectLast4(meta), warnings)
+        return ParsedStatement(rows, detectBank(text), detectLast4(meta), warnings, detectIsCreditCard(text))
     }
 
     // ─── PDF text ───────────────────────────────────────────────────────────
@@ -236,7 +238,7 @@ object StatementParser {
         val warnings = buildList {
             if (rows.isEmpty()) add(tr("Couldn't find transaction lines in this PDF. Scanned (image) statements can't be read — try the CSV/Excel download from net banking instead."))
         }
-        return ParsedStatement(rows, detectBank(text), detectLast4(text.take(3000)), warnings)
+        return ParsedStatement(rows, detectBank(text), detectLast4(text.take(3000)), warnings, detectIsCreditCard(text))
     }
 
     private fun guessType(desc: String): TransactionType {
@@ -264,7 +266,13 @@ object StatementParser {
             .minByOrNull { it.first }?.second
     }
 
-    private val accountNo = Regex("(?:a/?c(?:count)?\\.?\\s*(?:no|number|num)?\\.?\\s*[:#-]?\\s*)([x*\\d ]{6,24}\\d{4})\\b", RegexOption.IGNORE_CASE)
+    private val creditCardDoc = Regex(
+        "\\b(?:credit\\s*card|card\\s*(?:no|number)\\.?\\s*[:#-]?\\s*[x*\\d]{6,}|credit\\s+limit|minimum\\s+amount\\s+due|total\\s+amount\\s+due)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    fun detectIsCreditCard(text: String): Boolean = creditCardDoc.containsMatchIn(text.take(4000))
+
+    private val accountNo = Regex("(?:(?:a/?c(?:count)?|card)\\.?\\s*(?:no|number|num)?\\.?\\s*[:#-]?\\s*)([x*\\d ]{4,24}\\d{4})\\b", RegexOption.IGNORE_CASE)
 
     fun detectLast4(text: String): String? = accountNo.find(text)?.groupValues?.get(1)?.filter(Char::isDigit)?.takeLast(4)
 
