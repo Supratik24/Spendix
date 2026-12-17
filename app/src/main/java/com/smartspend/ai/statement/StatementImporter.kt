@@ -53,7 +53,7 @@ object StatementImporter {
         val deleted = repo.deletedIndex()
         val zone = ZoneId.systemDefault()
         val candidates = parsed.rows.map { row ->
-            val txn = toTransaction(row, bank, parsed.accountLast4, zone)
+            val txn = toTransaction(row, bank, parsed.accountLast4, zone, parsed.isCreditCard)
             val dup = deleted.matches(txn) || existing.any { e ->
                 e.fingerprint == txn.fingerprint ||
                     (e.type == txn.type && e.amountPaise == txn.amountPaise && abs(e.occurredAt - txn.occurredAt) <= DAY + DAY / 2)
@@ -75,10 +75,13 @@ object StatementImporter {
         }
     }
 
-    fun toTransaction(row: StatementRow, bank: String, last4: String?, zone: ZoneId = ZoneId.systemDefault()): Transaction {
+    fun toTransaction(row: StatementRow, bank: String, last4: String?, zone: ZoneId = ZoneId.systemDefault(), isCreditCard: Boolean = false): Transaction {
         val merchant = StatementParser.merchantFrom(row.description)
         val body = buildString {
-            if (last4 != null) append("A/c XX").append(last4).append(": ")
+            if (last4 != null) {
+                if (isCreditCard) append("Credit Card XX").append(last4).append(": ")
+                else append("A/c XX").append(last4).append(": ")
+            }
             append(row.description)
             if (row.balancePaise != null) append(". Avl Bal Rs ").append(java.math.BigDecimal(row.balancePaise).movePointLeft(2).toPlainString())
         }
@@ -87,14 +90,16 @@ object StatementImporter {
         return Transaction(
             amountPaise = row.amountPaise,
             type = row.type,
-            category = Categorizer.classify(merchant, row.description, row.type),
+            category = Categorizer.classify(merchant, body, row.type),
             merchant = merchant,
             occurredAt = occurredAt,
             source = TransactionSource.STATEMENT,
             sender = "STMT-" + bank.uppercase().replace(Regex("[^A-Z]"), ""),
             fingerprint = fp,
+            isCreditCard = isCreditCard,
             refId = row.ref,
-            rawBody = body
+            rawBody = body,
+            accountSuffix = last4
         )
     }
 
