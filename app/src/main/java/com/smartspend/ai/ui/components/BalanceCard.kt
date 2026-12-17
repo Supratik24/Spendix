@@ -39,7 +39,9 @@ fun BalanceCard(
     spentPaise: Long,
     earnedPaise: Long,
     monthLabel: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cardSpentPaise: Long = 0L,
+    showCardSummary: Boolean = false
 ) {
     val dark = isAppDark()
     val positive = balancePaise >= 0
@@ -94,6 +96,14 @@ fun BalanceCard(
                 Column(Modifier.weight(1f)) {
                     Text(tr("%1\$s going out", "₹" + formatMoney(spentPaise)), style = MaterialTheme.typography.bodyMedium, color = muted)
                     Text(tr("%1\$s coming in", "₹" + formatMoney(earnedPaise)), style = MaterialTheme.typography.bodyMedium, color = muted)
+                    if (showCardSummary && cardSpentPaise > 0L) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = tr("💳 Card spend: ₹%1\$s (not in expenses)", formatMoney(cardSpentPaise)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = muted
+                        )
+                    }
                 }
                 if (earnedPaise > 0) {
                     Text(
