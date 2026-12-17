@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.Search
@@ -27,7 +28,11 @@ fun SearchAndFilterBar(
     onCategorySelected: (Category?) -> Unit,
     modifier: Modifier = Modifier,
     activeFilterCount: Int = 0,
-    onOpenFilters: (() -> Unit)? = null
+    onOpenFilters: (() -> Unit)? = null,
+    availableCategories: List<Category> = Category.entries,
+    customCategories: List<String> = emptyList(),
+    selectedCustomCategory: String? = null,
+    onCustomCategorySelected: (String?) -> Unit = {}
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -72,8 +77,11 @@ fun SearchAndFilterBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterChip(
-                selected = selectedCategory == null,
-                onClick = { onCategorySelected(null) },
+                selected = selectedCategory == null && selectedCustomCategory == null,
+                onClick = {
+                    onCategorySelected(null)
+                    onCustomCategorySelected(null)
+                },
                 label = { Text(tr("All"), fontSize = 12.sp) },
                 leadingIcon = {
                     Icon(
@@ -84,13 +92,18 @@ fun SearchAndFilterBar(
                 },
                 shape = RoundedCornerShape(14.dp)
             )
-            Category.entries.forEach { category ->
-                val isSelected = selectedCategory == category
+            availableCategories.forEach { category ->
+                val isSelected = selectedCategory == category && selectedCustomCategory == null
                 val color = getCategoryColor(category)
                 FilterChip(
                     selected = isSelected,
                     onClick = {
-                        onCategorySelected(if (isSelected) null else category)
+                        if (isSelected) {
+                            onCategorySelected(null)
+                        } else {
+                            onCustomCategorySelected(null)
+                            onCategorySelected(category)
+                        }
                     },
                     label = { Text(category.label(), fontSize = 12.sp) },
                     leadingIcon = {
@@ -98,6 +111,30 @@ fun SearchAndFilterBar(
                             imageVector = getCategoryIcon(category),
                             contentDescription = null,
                             tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else color,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    shape = RoundedCornerShape(14.dp)
+                )
+            }
+            customCategories.forEach { custom ->
+                val isSelected = selectedCustomCategory == custom
+                FilterChip(
+                    selected = isSelected,
+                    onClick = {
+                        if (isSelected) {
+                            onCustomCategorySelected(null)
+                        } else {
+                            onCategorySelected(null)
+                            onCustomCategorySelected(custom)
+                        }
+                    },
+                    label = { Text(custom, fontSize = 12.sp) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Label,
+                            contentDescription = null,
+                            tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
                     },
