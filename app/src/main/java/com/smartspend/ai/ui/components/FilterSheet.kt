@@ -31,7 +31,8 @@ fun FilterSheet(
     current: AdvancedFilter,
     transactions: List<Transaction>,
     onApply: (AdvancedFilter) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    nicknames: Map<String, String> = emptyMap()
 ) {
     var draft by remember { mutableStateOf(current) }
     var minText by remember { mutableStateOf(current.minPaise?.let { (it / 100).toString() } ?: "") }
@@ -108,7 +109,7 @@ fun FilterSheet(
                         FilterChip(
                             selected = on,
                             onClick = { draft = draft.copy(accounts = if (on) draft.accounts - acc.key else draft.accounts + acc.key) },
-                            label = { Text(acc.label) }
+                            label = { Text(com.smartspend.ai.domain.AccountNicknames.display(acc, nicknames)) }
                         )
                     }
                 }
@@ -210,9 +211,9 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 fun AdvancedFilter.describe(): String {
     val f = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
     return buildList {
-        if (hasDateRange) add("${fromDate?.format(f) ?: "…"} – ${toDate?.format(f) ?: "…"}")
+        if (hasDateRange) add("${fromDate?.format(f) ?: tr("…")} – ${toDate?.format(f) ?: tr("…")}")
         if (paymentModes.isNotEmpty()) add(paymentModes.joinToString { it.label })
-        if (accounts.isNotEmpty()) add("${accounts.size} account" + if (accounts.size > 1) "s" else "")
+        if (accounts.isNotEmpty()) add(if (accounts.size == 1) tr("1 account") else tr("%1\$s accounts", accounts.size))
         if (tags.isNotEmpty()) add(tags.joinToString { "#$it" })
         if (minPaise != null || maxPaise != null) add(tr("₹%1\$s–%2\$s", minPaise?.div(100) ?: 0, maxPaise?.div(100)?.toString() ?: "∞"))
         if (sort != SortOrder.NEWEST) add(sort.label)
