@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,12 +31,17 @@ fun MonthSelector(
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onCurrentMonth: () -> Unit,
-    onAllTime: () -> Unit, // Keep the signature for compatibility, although it won't be used
+    onAllTime: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val monthToDisplay = selectedMonth ?: com.smartspend.ai.domain.BillingCycle.current()
-    val isCurrent = monthToDisplay == com.smartspend.ai.domain.BillingCycle.current()
-    val formattedMonth = com.smartspend.ai.domain.BillingCycle.label(monthToDisplay)
+    val currentCycle = com.smartspend.ai.domain.BillingCycle.current()
+    val isAllTime = selectedMonth == null
+    val isCurrent = selectedMonth == currentCycle
+    val formattedMonth = if (selectedMonth == null) {
+        tr("All Time")
+    } else {
+        com.smartspend.ai.domain.BillingCycle.label(selectedMonth)
+    }
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -51,17 +57,24 @@ fun MonthSelector(
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Previous Button
-            IconButton(onClick = onPreviousMonth) {
+            IconButton(
+                onClick = onPreviousMonth,
+                enabled = !isAllTime
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                     contentDescription = tr("Previous Month")
                 )
             }
 
-            // Month Center Label
+            // Month Center Label (tap to jump back to current cycle when viewing past/all-time)
             Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(enabled = !isCurrent) { onCurrentMonth() }
+                    .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.Center
             ) {
                 AnimatedContent(
                     targetState = formattedMonth,
@@ -77,15 +90,32 @@ fun MonthSelector(
                 }
             }
 
-            // Next Button
-            IconButton(
-                onClick = onNextMonth,
-                enabled = monthToDisplay < com.smartspend.ai.domain.BillingCycle.current()
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = tr("Next Month")
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Next Button
+                IconButton(
+                    onClick = onNextMonth,
+                    enabled = selectedMonth != null && selectedMonth < currentCycle
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = tr("Next Month")
+                    )
+                }
+
+                // All Time toggle
+                IconButton(
+                    onClick = { if (isAllTime) onCurrentMonth() else onAllTime() }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AllInclusive,
+                        contentDescription = tr("All Time"),
+                        tint = if (isAllTime) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
             }
         }
     }
