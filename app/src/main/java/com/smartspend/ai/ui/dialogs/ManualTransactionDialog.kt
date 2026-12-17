@@ -115,7 +115,17 @@ fun ManualTransactionDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                TypeSelector(selected = type, onSelect = { type = it })
+                TypeSelector(selected = type, onSelect = { nextType ->
+                    if (nextType != type) {
+                        type = nextType
+                        customCategory = null
+                        category = if (nextType == TransactionType.CREDIT) {
+                            if (category == Category.INCOME || category == Category.REFUND || category == Category.TRANSFER || category == Category.OTHER) category else Category.INCOME
+                        } else {
+                            if (category == Category.INCOME || category == Category.REFUND) Category.OTHER else category
+                        }
+                    }
+                })
                 Text(tr("Paid with"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -132,7 +142,16 @@ fun ManualTransactionDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                CategoryDropdown(selected = category, selectedCustom = customCategory, isCredit = type == TransactionType.CREDIT, onSelect = { cat, custom, _ -> category = cat; customCategory = custom })
+                CategoryDropdown(
+                    selected = category,
+                    selectedCustom = customCategory,
+                    isCredit = type == TransactionType.CREDIT,
+                    onSelect = { cat, custom, selType ->
+                        category = cat
+                        customCategory = custom
+                        type = selType
+                    }
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val today = java.time.LocalDate.now()
                     FilterChip(selected = date == today, onClick = { date = today }, label = { Text(tr("Today")) })
@@ -228,9 +247,25 @@ fun CategoryDropdown(
     val spendCustom = prefs.getString("custom_spend_categories", "") ?: ""
     val creditCustom = prefs.getString("custom_credit_categories", "") ?: ""
     
-    val customCategories = remember(spendCustom, creditCustom, isCredit) {
-        val list = if (isCredit == true) creditCustom.split(",") else if (isCredit == false) spendCustom.split(",") else (spendCustom.split(",") + creditCustom.split(","))
-        list.filter { it.isNotBlank() }.map { it.substringBefore("|").trim() }.distinct()
+    val spendList = remember(spendCustom) {
+        spendCustom.split(",").filter { it.isNotBlank() }.map { it.substringBefore("|").trim() }.distinct()
+    }
+    val creditList = remember(creditCustom) {
+        creditCustom.split(",").filter { it.isNotBlank() }.map { it.substringBefore("|").trim() }.distinct()
+    }
+    val builtinCategories = remember(isCredit) {
+        when (isCredit) {
+            true -> listOf(Category.INCOME, Category.REFUND, Category.TRANSFER, Category.OTHER)
+            false -> Category.entries.filter { it != Category.INCOME && it != Category.REFUND }
+            null -> Category.entries.toList()
+        }
+    }
+    val customItems = remember(spendList, creditList, isCredit) {
+        when (isCredit) {
+            true -> creditList.map { it to TransactionType.CREDIT }
+            false -> spendList.map { it to TransactionType.DEBIT }
+            null -> spendList.map { it to TransactionType.DEBIT } + creditList.filter { it !in spendList }.map { it to TransactionType.CREDIT }
+        }
     }
 
     ExposedDropdownMenuBox(
@@ -251,23 +286,29 @@ fun CategoryDropdown(
             onDismissRequest = { expanded = false },
             modifier = Modifier.heightIn(max = 300.dp)
         ) {
-            Category.entries.forEach { cat ->
+            builtinCategories.forEach { cat ->
                 DropdownMenuItem(
                     text = { Text(cat.label()) },
                     onClick = {
-                        onSelect(cat, null, if (cat == Category.INCOME || cat == Category.REFUND) com.smartspend.ai.data.TransactionType.CREDIT else com.smartspend.ai.data.TransactionType.DEBIT)
+                        val cType = if (cat == Category.INCOME || cat == Category.REFUND) TransactionType.CREDIT
+                        else if (isCredit == true) TransactionType.CREDIT
+                        else TransactionType.DEBIT
+                        onSelect(cat, null, cType)
                         expanded = false
                     }
                 )
             }
-            if (customCategories.isNotEmpty()) {
+            if (customItems.isNotEmpty()) {
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
-                customCategories.forEach { customName ->
+                customItems.forEach { (customName, cType) ->
                     DropdownMenuItem(
-                        text = { Text(customName) },
+                        text = {
+                            Text(
+                                if (isCredit == null && cType == TransactionType.CREDIT) "$customName (${tr("Credit")})"
+                                else customName
+                            )
+                        },
                         onClick = {
-                            val isCred = creditCustom.split(",").map { it.substringBefore("|").trim() }.contains(customName)
-                            val cType = if (isCred) com.smartspend.ai.data.TransactionType.CREDIT else com.smartspend.ai.data.TransactionType.DEBIT
                             onSelect(Category.OTHER, customName, cType)
                             expanded = false
                         }
