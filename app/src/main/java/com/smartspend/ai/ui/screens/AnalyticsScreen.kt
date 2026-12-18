@@ -22,6 +22,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -123,9 +126,9 @@ fun AnalyticsScreen(state: SpendUiState, onOpenPage: (com.smartspend.ai.ui.model
             FinancialHealthCard(savingsRate, totalSpent, totalEarned, netBalance)
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MiniStatCard(Modifier.weight(1f), tr("Spent"), tr("Rs.%1\$s", formatMoney(totalSpent)), MaterialTheme.colorScheme.error, Icons.Rounded.TrendingDown)
-                MiniStatCard(Modifier.weight(1f), tr("Earned"), tr("Rs.%1\$s", formatMoney(totalEarned)), Color(0xFF4CAF50), Icons.Rounded.TrendingUp)
-                MiniStatCard(Modifier.weight(1f), "Avg/Day", tr("Rs.%1\$s", formatMoney(avgDailySpend)), MaterialTheme.colorScheme.primary, Icons.Rounded.CalendarMonth)
+                MiniStatCard(Modifier.weight(1f), tr("Spent"), tr("Rs.%1\$s", formatMoney(totalSpent)), MaterialTheme.colorScheme.error, Icons.AutoMirrored.Rounded.TrendingDown)
+                MiniStatCard(Modifier.weight(1f), tr("Earned"), tr("Rs.%1\$s", formatMoney(totalEarned)), Color(0xFF4CAF50), Icons.AutoMirrored.Rounded.TrendingUp)
+                MiniStatCard(Modifier.weight(1f), tr("Avg/Day"), tr("Rs.%1\$s", formatMoney(avgDailySpend)), MaterialTheme.colorScheme.primary, Icons.Rounded.CalendarMonth)
             }
 
             ToolsGrid(onOpen = onOpenPage)
@@ -428,7 +431,7 @@ private fun AiAssistantCard(
                     modifier = Modifier.size(48.dp).clip(CircleShape).background(if (chatInput.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                         .clickable(enabled = chatInput.isNotBlank(), onClickLabel = tr("Send"), role = androidx.compose.ui.semantics.Role.Button) { onSend(chatInput) },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Rounded.Send, null, tint = if (chatInput.isNotBlank()) Color.White else MaterialTheme.colorScheme.outline, modifier = Modifier.size(20.dp)) }
+                ) { Icon(Icons.AutoMirrored.Rounded.Send, null, tint = if (chatInput.isNotBlank()) Color.White else MaterialTheme.colorScheme.outline, modifier = Modifier.size(20.dp)) }
             }
         }
     }
