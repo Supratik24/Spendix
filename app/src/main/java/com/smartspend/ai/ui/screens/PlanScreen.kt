@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -60,6 +61,7 @@ fun PlanScreen(state: SpendUiState, viewModel: SpendViewModel, modifier: Modifie
     var showNewBudget by remember { mutableStateOf(false) }
     var showNewGoal by remember { mutableStateOf(false) }
     var addMoneyGoal by remember { mutableStateOf<Goal?>(null) }
+    var nicknameTarget by remember { mutableStateOf<AccountSummary?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -83,7 +85,7 @@ fun PlanScreen(state: SpendUiState, viewModel: SpendViewModel, modifier: Modifie
         }
 
         // ── Upcoming bills ─────────────────────────────────────────────────
-        item { SectionHeader(tr("Upcoming bills"), Icons.Rounded.EventNote) }
+        item { SectionHeader(tr("Upcoming bills"), Icons.AutoMirrored.Rounded.EventNote) }
         if (openBills.isEmpty() && upcomingRecurring.isEmpty()) {
             item { EmptyHint(tr("Credit card statements and repeating payments (rent, EMIs, subscriptions) found in your SMS will show up here with reminders.")) }
         }
@@ -129,7 +131,14 @@ fun PlanScreen(state: SpendUiState, viewModel: SpendViewModel, modifier: Modifie
                 subtitle = tr("Grouped from bank SMS. Balance is the latest one your bank reported."))
         }
         if (accounts.isEmpty()) item { EmptyHint(tr("Import SMS to see your bank accounts and cards.")) }
-        items(accounts, key = { it.key }) { a -> AccountRow(a) }
+        items(accounts, key = { it.key }) { a ->
+            AccountRow(
+                a = a,
+                displayName = com.smartspend.ai.domain.AccountNicknames.display(a, state.accountNicknames),
+                hasNickname = a.key in state.accountNicknames,
+                onClick = { nicknameTarget = a }
+            )
+        }
     }
 
     // ── Dialogs ────────────────────────────────────────────────────────────
@@ -153,6 +162,34 @@ fun PlanScreen(state: SpendUiState, viewModel: SpendViewModel, modifier: Modifie
             hint = tr("Amount to add (use − to withdraw)"),
             onDismiss = { addMoneyGoal = null },
             onSave = { viewModel.addToGoal(goal, it); addMoneyGoal = null }
+        )
+    }
+    nicknameTarget?.let { acc ->
+        var nick by remember(acc.key) { mutableStateOf(state.accountNicknames[acc.key] ?: "") }
+        AlertDialog(
+            onDismissRequest = { nicknameTarget = null },
+            title = { Text(tr("Name account")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(acc.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(
+                        value = nick,
+                        onValueChange = { nick = it },
+                        label = { Text(tr("Nickname (blank to reset)")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.setAccountNickname(acc.key, nick)
+                    nicknameTarget = null
+                }) { Text(tr("Save")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { nicknameTarget = null }) { Text(tr("Cancel")) }
+            }
         )
     }
 }
@@ -337,13 +374,21 @@ private fun GoalRow(goal: Goal, onAdd: () -> Unit, onDelete: () -> Unit) {
 }
 
 @Composable
-private fun AccountRow(a: AccountSummary) {
-    PlanCard {
+private fun AccountRow(
+    a: AccountSummary,
+    displayName: String = a.label,
+    hasNickname: Boolean = false,
+    onClick: () -> Unit = {}
+) {
+    PlanCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(if (a.isCard) Icons.Rounded.CreditCard else Icons.Rounded.AccountBalance, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(a.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                if (hasNickname) {
+                    Text(a.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Text(
                     tr("%1\$s transactions · out ₹%2\$s · in ₹%3\$s", a.txnCount, formatMoney(a.spentPaise), formatMoney(a.receivedPaise)),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
