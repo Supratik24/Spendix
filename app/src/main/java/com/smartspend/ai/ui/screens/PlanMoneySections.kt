@@ -67,7 +67,7 @@ internal fun OverallBudgetCard(state: SpendUiState, viewModel: SpendViewModel) {
                     )
                 }
                 Text(
-                    if (over) "${rupees(-b.remainingPaise)} over" else "${rupees(b.remainingPaise)} left",
+                    if (over) tr("%1\$s over", rupees(-b.remainingPaise)) else tr("%1\$s left", rupees(b.remainingPaise)),
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
                     color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                 )
@@ -239,7 +239,7 @@ internal fun ScheduledSection(state: SpendUiState, viewModel: SpendViewModel) {
                         Text(s.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
                             tr("%1\$s on day %2\$s · ", Schedules.intervalLabel(s.intervalMonths), s.dayOfMonth) +
-                                if (s.active) "next ${LocalDate.ofEpochDay(s.nextDate).format(dayFmt)}" else "paused",
+                                if (s.active) tr("next %1\$s", LocalDate.ofEpochDay(s.nextDate).format(dayFmt)) else tr("paused"),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -287,8 +287,14 @@ private fun ScheduledDialog(initial: ScheduledTxn?, onDismiss: () -> Unit, onSav
             ) {
                 OutlinedTextField(label, { label = it }, label = { Text(tr("Name (e.g. Rent, Maid)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 AmountField(amount, { amount = it }, tr("Amount"))
-                ChipRow(listOf(TransactionType.DEBIT, TransactionType.CREDIT), type, { if (it == TransactionType.DEBIT) tr("Expense") else tr("Income") }) { type = it }
-                CategoryDropdown(selected = category, selectedCustom = custom, isCredit = type == TransactionType.CREDIT, onSelect = { c, cc, _ -> category = c; custom = cc })
+                ChipRow(listOf(TransactionType.DEBIT, TransactionType.CREDIT), type, { if (it == TransactionType.DEBIT) tr("Expense") else tr("Income") }) { nextType ->
+                    if (nextType != type) {
+                        type = nextType
+                        custom = null
+                        category = if (nextType == TransactionType.CREDIT) Category.INCOME else Category.BILLS
+                    }
+                }
+                CategoryDropdown(selected = category, selectedCustom = custom, isCredit = type == TransactionType.CREDIT, onSelect = { c, cc, t -> category = c; custom = cc; type = t })
                 ChipRow(listOf(PaymentMode.CASH, PaymentMode.UPI, PaymentMode.NETBANKING, PaymentMode.CARD), mode, { it.label }) { mode = it }
                 OutlinedTextField(
                     day, { day = it.filter(Char::isDigit).take(2) }, label = { Text(tr("Day of month (1–28)")) }, singleLine = true,
