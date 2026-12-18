@@ -11,8 +11,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,9 +57,15 @@ fun DashboardScreen(
     val dueSoon = state.cardBills.filter { !it.isPaid && it.dueDate in (now - 86_400_000L * 7)..(now + 86_400_000L * 5) }
 
     val monthLabel = state.selectedMonth?.let { com.smartspend.ai.domain.BillingCycle.label(it, "MMMM") } ?: tr("All Time")
-    val isFiltered = state.searchQuery.isNotBlank() || state.selectedCategory != null || state.highlightedCategory != null ||
+    val isFiltered = state.searchQuery.isNotBlank() || state.selectedCategory != null ||
+        state.selectedCustomCategory != null || state.highlightedCategory != null ||
         state.advancedFilter.activeCount > 0
     var showFilterSheet by remember { mutableStateOf(false) }
+    var quickCatQueueMode by remember { mutableStateOf(false) }
+    var quickCatSingleTxn by remember { mutableStateOf<Transaction?>(null) }
+    val uncategorizedSpends = remember(state.monthTransactions) {
+        com.smartspend.ai.domain.SmartCategorizer.uncategorizedSpends(state.monthTransactions)
+    }
     var calendarMode by rememberSaveable { mutableStateOf(false) }
     val cycle = state.selectedMonth ?: com.smartspend.ai.domain.BillingCycle.current()
     var selectedDayEpoch by rememberSaveable(cycle.toString()) {
@@ -85,7 +93,7 @@ fun DashboardScreen(
                     count = state.selectedIds.size,
                     onClose = viewModel::clearSelection,
                     onSelectAll = { viewModel.selectAll(state.filteredTransactions.map { it.id }) },
-                    onSetCategory = { c, custom -> viewModel.bulkSetCategory(c, custom) },
+                    onSetCategory = { c, custom, t -> viewModel.bulkSetCategory(c, custom, t) },
                     onAddTag = { viewModel.bulkAddTag(it) },
                     onMarkTransfer = { viewModel.bulkSetTransfer(it) },
                     onDelete = { viewModel.bulkDelete() }
@@ -131,7 +139,9 @@ fun DashboardScreen(
                     balancePaise = state.balancePaise,
                     spentPaise = state.spentPaise,
                     earnedPaise = state.earnedPaise,
-                    monthLabel = monthLabel
+                    monthLabel = monthLabel,
+                    cardSpentPaise = state.creditCardSpentPaise,
+                    showCardSummary = !state.includeCreditCardInExpenses
                 )
             }
 
@@ -178,31 +188,106 @@ fun DashboardScreen(
                 }
             }
 
-            // Category Donut Breakdown & Insight
-            if (state.expenses.isNotEmpty()) {
+            // Category Donut Breakdown & Insight (includes card categories in breakdown even when excluded from bank debits)
+            if (state.expenses.isNotEmpty() || state.creditCardSpentPaise > 0L) {
                 item {
+                    val showSeparateCard = !state.includeCreditCardInExpenses && state.creditCardSpentPaise > 0L
                     SpendingBreakdown(
                         spendingByCategory = state.spendingByCategory,
                         totalSpentPaise = state.totalCategorizedSpend,
                         highlightedCategory = state.highlightedCategory,
                         onCategoryClick = viewModel::setHighlightedCategory,
-                        onClearHighlight = { viewModel.setHighlightedCategory(null) }
+                        onClearHighlight = {
+                            viewModel.setHighlightedCategory(null)
+                            viewModel.setSelectedCustomCategory(null)
+                        },
+                        customSpendingByName = state.customSpendingByName,
+                        selectedCustomCategory = state.selectedCustomCategory,
+                        onCustomCategoryClick = { custom ->
+                            viewModel.setSelectedCustomCategory(
+                                if (state.selectedCustomCategory == custom) null else custom
+                            )
+                        },
+                        cardSpendingByCategory = if (showSeparateCard) state.cardSpendingByCategory else emptyList(),
+                        cardCustomSpendingByName = if (showSeparateCard) state.cardCustomSpendingByName else emptyList(),
+                        cardSpentPaise = if (showSeparateCard) state.creditCardSpentPaise else 0L,
+                        combinedSpendingByCategory = if (showSeparateCard) state.combinedSpendingByCategory else emptyList(),
+                        combinedCustomSpendingByName = if (showSeparateCard) state.combinedCustomSpendingByName else emptyList(),
+                        combinedTotalPaise = if (showSeparateCard) state.combinedCategorizedSpend else state.totalCategorizedSpend
                     )
                 }
                 item {
-                    InsightCard(spendingByCategory = state.spendingByCategory)
+                    InsightCard(spendingByCategory = if (!state.includeCreditCardInExpenses && state.creditCardSpentPaise > 0L) state.combinedSpendingByCategory else state.spendingByCategory)
+                }
+            }
+
+            // Axio-style quick review banner for uncategorized / Other expenses
+            if (uncategorizedSpends.isNotEmpty() && !state.isSelecting) {
+                item {
+                    Card(
+                        border = com.smartspend.ai.ui.theme.glassBorder(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = if (uncategorizedSpends.size == 1) tr("1 uncategorized expense") else tr("%1\$s uncategorized expenses", uncategorizedSpends.size),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = tr("Tap to categorize & teach auto-rules"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { quickCatQueueMode = true },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(tr("Categorize"))
+                            }
+                        }
+                    }
                 }
             }
 
             // Search and Category filter
             item {
+                val activeCats = remember(state.monthTransactions) {
+                    val used = state.monthTransactions.mapTo(HashSet()) { it.category }
+                    com.smartspend.ai.data.Category.entries.filter { it in used }
+                }
+                val activeCustomCats = remember(state.monthTransactions) {
+                    state.monthTransactions
+                        .mapNotNull { it.customCategory?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                        .distinct()
+                        .sorted()
+                }
                 SearchAndFilterBar(
                     searchQuery = state.searchQuery,
                     onSearchQueryChange = viewModel::setSearchQuery,
                     selectedCategory = state.selectedCategory,
                     onCategorySelected = viewModel::setSelectedCategory,
                     activeFilterCount = state.advancedFilter.activeCount,
-                    onOpenFilters = { showFilterSheet = true }
+                    onOpenFilters = { showFilterSheet = true },
+                    availableCategories = activeCats,
+                    customCategories = activeCustomCats,
+                    selectedCustomCategory = state.selectedCustomCategory,
+                    onCustomCategorySelected = viewModel::setSelectedCustomCategory
                 )
             }
 
@@ -243,7 +328,7 @@ fun DashboardScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = if (state.isSelecting) tr("Long-press to select") else "${listTransactions.size} total",
+                        text = if (state.isSelecting) tr("Long-press to select") else tr("%1\$s total", listTransactions.size),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -298,7 +383,8 @@ fun DashboardScreen(
                                 if (state.isSelecting) viewModel.toggleSelected(transaction.id)
                                 else viewModel.selectTransaction(transaction)
                             },
-                            onLongClick = { viewModel.toggleSelected(transaction.id) }
+                            onLongClick = { viewModel.toggleSelected(transaction.id) },
+                            onCategoryClick = if (state.isSelecting) null else ({ quickCatSingleTxn = transaction })
                         )
                     }
                 }
@@ -312,7 +398,28 @@ fun DashboardScreen(
             current = state.advancedFilter,
             transactions = state.transactions,
             onApply = { viewModel.setAdvancedFilter(it); showFilterSheet = false },
-            onDismiss = { showFilterSheet = false }
+            onDismiss = { showFilterSheet = false },
+            nicknames = state.accountNicknames
+        )
+    }
+
+    val activeQuickSingle = quickCatSingleTxn
+    if (quickCatQueueMode || activeQuickSingle != null) {
+        val queue = if (quickCatQueueMode) uncategorizedSpends else listOf(activeQuickSingle!!)
+        com.smartspend.ai.ui.dialogs.QuickCategorizeSheet(
+            queue = queue,
+            allTransactions = state.transactions,
+            queueMode = quickCatQueueMode,
+            onCategorize = { txn, cat, custom, type ->
+                viewModel.changeCategory(txn.id, cat, custom, type)
+            },
+            onMarkTransfer = { txn, transfer ->
+                viewModel.setTransfer(txn.id, transfer)
+            },
+            onDismiss = {
+                quickCatQueueMode = false
+                quickCatSingleTxn = null
+            }
         )
     }
     if (showManualEntryDialog) {
