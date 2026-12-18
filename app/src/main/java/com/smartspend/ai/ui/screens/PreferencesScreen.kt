@@ -26,6 +26,12 @@ import androidx.compose.runtime.setValue
 fun PreferencesScreen(
     onBack: () -> Unit,
     onRescanSms: () -> Unit,
+    onRenameCustomCategory: (String, String) -> Unit = { _, _ -> },
+    onDeleteCustomCategory: (String) -> Unit = {},
+    onRenameTag: (String, String) -> Unit = { _, _ -> },
+    onDeleteTag: (String) -> Unit = {},
+    includeCreditCardInExpenses: Boolean = false,
+    onIncludeCreditCardChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showSpendCategories by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -33,15 +39,27 @@ fun PreferencesScreen(
     var showTagsScreen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
     if (showSpendCategories) {
-        SpendCategoriesScreen(onBack = { showSpendCategories = false })
+        SpendCategoriesScreen(
+            onBack = { showSpendCategories = false },
+            onRenameCategory = onRenameCustomCategory,
+            onDeleteCategory = onDeleteCustomCategory
+        )
         return
     }
     if (showCreditCategories) {
-        CreditCategoriesScreen(onBack = { showCreditCategories = false })
+        CreditCategoriesScreen(
+            onBack = { showCreditCategories = false },
+            onRenameCategory = onRenameCustomCategory,
+            onDeleteCategory = onDeleteCustomCategory
+        )
         return
     }
     if (showTagsScreen) {
-        TagsScreen(onBack = { showTagsScreen = false })
+        TagsScreen(
+            onBack = { showTagsScreen = false },
+            onRenameTag = onRenameTag,
+            onDeleteTag = onDeleteTag
+        )
         return
     }
 
@@ -104,6 +122,42 @@ fun PreferencesScreen(
                             )
                         }
                     }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = tr("Expenses"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+                    )
+                    Card(border = com.smartspend.ai.ui.theme.glassBorder(),
+                        modifier = Modifier.appear().fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        )
+                    ) {
+                        AccountMenuRow(
+                            icon = Icons.Rounded.CreditCard,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            text = tr("Include credit card in expenses"),
+                            trailing = {
+                                Switch(
+                                    checked = includeCreditCardInExpenses,
+                                    onCheckedChange = onIncludeCreditCardChanged
+                                )
+                            },
+                            onClick = { onIncludeCreditCardChanged(!includeCreditCardInExpenses) }
+                        )
+                    }
+                    Text(
+                        text = tr("Off by default so only bank debits & credits count toward expenses and balance. Credit card transactions still appear in your list."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
                 }
 
                 item {
