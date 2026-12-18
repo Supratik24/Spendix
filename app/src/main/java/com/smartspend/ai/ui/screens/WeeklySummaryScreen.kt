@@ -23,8 +23,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.smartspend.ai.data.Transaction
-import com.smartspend.ai.data.TransactionType
+import com.smartspend.ai.data.isSpend
+import com.smartspend.ai.domain.ownSharePaise
 import com.smartspend.ai.ui.components.TransactionRow
+import com.smartspend.ai.ui.components.formatMoney
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -35,6 +37,7 @@ import java.time.temporal.TemporalAdjusters
 fun WeeklySummaryScreen(
     transactions: List<Transaction>,
     onBack: () -> Unit,
+    onTransactionClick: (Transaction) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Current week starts on Sunday
@@ -50,22 +53,22 @@ fun WeeklySummaryScreen(
     
     // Filter transactions for this week
     val weeklyTransactions = remember(transactions, currentWeekStart) {
-        transactions.filter { 
+        transactions.filter {
             val txDate = java.time.Instant.ofEpochMilli(it.occurredAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-            it.type == TransactionType.DEBIT && !it.isTransfer &&
-            !txDate.isBefore(currentWeekStart) && 
+            it.isSpend &&
+            !txDate.isBefore(currentWeekStart) &&
             !txDate.isAfter(currentWeekEnd)
         }.sortedByDescending { it.occurredAt }
     }
     
-    // Calculate daily totals (Sun = 0, Sat = 6)
+    // Calculate daily totals (Sun = 0, Sat = 6) using user's split share
     val dailyTotals = remember(weeklyTransactions) {
-        val totals = FloatArray(7) { 0f }
+        val totals = LongArray(7) { 0L }
         weeklyTransactions.forEach { tx ->
             val txDate = java.time.Instant.ofEpochMilli(tx.occurredAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
             val dayOfWeek = txDate.dayOfWeek
             val index = if (dayOfWeek == DayOfWeek.SUNDAY) 0 else dayOfWeek.value
-            totals[index] += (tx.amountPaise / 100f)
+            totals[index] += tx.ownSharePaise()
         }
         totals
     }
@@ -83,8 +86,8 @@ fun WeeklySummaryScreen(
         }
     }
     
-    val maxAmount = dailyTotals.maxOrNull()?.takeIf { it > 0 } ?: 1f
-    val totalSpent = dailyTotals.sum()
+    val maxAmount = dailyTotals.maxOrNull()?.takeIf { it > 0 }?.toFloat() ?: 1f
+    val totalSpentPaise = dailyTotals.sum()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -144,7 +147,7 @@ fun WeeklySummaryScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "₹%.2f".format(totalSpent),
+                    text = "₹" + formatMoney(totalSpentPaise),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -176,7 +179,7 @@ fun WeeklySummaryScreen(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     days.forEachIndexed { index, day ->
-                        val heightFraction = dailyTotals[index] / maxAmount
+                        val heightFraction = dailyTotals[index].toFloat() / maxAmount
                         val isSelected = selectedDayIndex == null || selectedDayIndex == index
                         val barColor = if (isSelected) baseBarColor else unselectedBarColor
                         
@@ -221,7 +224,18 @@ fun WeeklySummaryScreen(
             Spacer(modifier = Modifier.height(24.dp))
             
             Text(
-                text = if (selectedDayIndex == null) tr("Transactions") else tr("%1\$s Transactions", listOf("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")[selectedDayIndex!!]),
+                text = if (selectedDayIndex == null) tr("Transactions") else tr(
+                    "%1\$s Transactions",
+                    listOf(
+                        tr("Sunday"),
+                        tr("Monday"),
+                        tr("Tuesday"),
+                        tr("Wednesday"),
+                        tr("Thursday"),
+                        tr("Friday"),
+                        tr("Saturday")
+                    )[selectedDayIndex!!]
+                ),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -237,7 +251,7 @@ fun WeeklySummaryScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(displayedTransactions, key = { it.id }) { txn ->
-                        TransactionRow(transaction = txn, onClick = { /* View details? */ })
+                        TransactionRow(transaction = txn, onClick = { onTransactionClick(txn) })
                     }
                 }
             }
