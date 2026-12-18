@@ -16,7 +16,7 @@ import java.io.File
 object BackupManager {
     private const val FORMAT = "spendix-backup"
     private const val VERSION = 1
-    private val prefKeysToBackup = listOf("custom_spend_categories", "custom_credit_categories", "custom_tags", "user_name")
+    private val prefKeysToBackup = listOf("custom_spend_categories", "custom_credit_categories", "custom_tags", "user_name", "account_nicknames")
 
     data class RestoreResult(val transactionsAdded: Int, val transactionsSkipped: Int, val budgets: Int, val goals: Int)
 
@@ -39,7 +39,7 @@ object BackupManager {
                 }
             })
             .put("merchantRules", JSONArray().apply {
-                planning.getRules().forEach { put(JSONObject().put("merchantKey", it.merchantKey).put("category", it.category.name).putOpt("customCategory", it.customCategory)) }
+                planning.getRules().forEach { put(JSONObject().put("merchantKey", it.merchantKey).put("category", it.category.name).putOpt("customCategory", it.customCategory).putOpt("type", it.type?.name)) }
             })
             .put("cardBills", JSONArray().apply {
                 planning.getCardBills().forEach {
@@ -54,6 +54,7 @@ object BackupManager {
                 if (prefs.contains("cash_adjust_paise")) put("cash_adjust_paise", prefs.getLong("cash_adjust_paise", 0L))
                 if (prefs.contains(com.smartspend.ai.work.BudgetPrefs.BASE)) put(com.smartspend.ai.work.BudgetPrefs.BASE, prefs.getLong(com.smartspend.ai.work.BudgetPrefs.BASE, 0L))
                 put(com.smartspend.ai.work.BudgetPrefs.ROLLOVER, prefs.getBoolean(com.smartspend.ai.work.BudgetPrefs.ROLLOVER, false))
+                put(com.smartspend.ai.domain.ExpensePolicy.PREF_INCLUDE_CREDIT_CARD, prefs.getBoolean(com.smartspend.ai.domain.ExpensePolicy.PREF_INCLUDE_CREDIT_CARD, false))
             })
 
         context.contentResolver.openOutputStream(target, "wt")?.use { it.write(root.toString().toByteArray()) }
@@ -104,7 +105,8 @@ object BackupManager {
             }
             root.optJSONArray("merchantRules")?.forEachObject { o ->
                 runCatching { Category.valueOf(o.getString("category")) }.getOrNull()?.let {
-                    planning.upsertRule(MerchantRule(o.getString("merchantKey"), it, o.optStringOrNull("customCategory")))
+                    val ruleType = o.optStringOrNull("type")?.let { t -> runCatching { TransactionType.valueOf(t) }.getOrNull() }
+                    planning.upsertRule(MerchantRule(o.getString("merchantKey"), it, o.optStringOrNull("customCategory"), ruleType))
                 }
             }
             root.optJSONArray("cardBills")?.forEachObject { o ->
@@ -125,9 +127,11 @@ object BackupManager {
             if (p.has("cash_adjust_paise")) edit.putLong("cash_adjust_paise", p.getLong("cash_adjust_paise"))
             if (p.has(com.smartspend.ai.work.BudgetPrefs.BASE)) edit.putLong(com.smartspend.ai.work.BudgetPrefs.BASE, p.getLong(com.smartspend.ai.work.BudgetPrefs.BASE))
             if (p.has(com.smartspend.ai.work.BudgetPrefs.ROLLOVER)) edit.putBoolean(com.smartspend.ai.work.BudgetPrefs.ROLLOVER, p.getBoolean(com.smartspend.ai.work.BudgetPrefs.ROLLOVER))
+            if (p.has(com.smartspend.ai.domain.ExpensePolicy.PREF_INCLUDE_CREDIT_CARD)) edit.putBoolean(com.smartspend.ai.domain.ExpensePolicy.PREF_INCLUDE_CREDIT_CARD, p.getBoolean(com.smartspend.ai.domain.ExpensePolicy.PREF_INCLUDE_CREDIT_CARD))
             edit.apply()
         }
         root.optJSONObject("money")?.let { MoneyBackup.restore(db.money(), it) }
+        com.smartspend.ai.domain.ExpensePolicy.load(context)
         com.smartspend.ai.data.TransactionRepository.from(context).reclassify()
         com.smartspend.ai.domain.BillingCycle.load(context)
         return RestoreResult(added, skipped, budgets, goals)
@@ -154,6 +158,7 @@ object BackupManager {
         .put("isTransfer", isTransfer)
         .put("transferManual", transferManual)
         .putOpt("paymentMode", paymentMode?.name)
+        .putOpt("accountSuffix", accountSuffix)
         .putOpt("receiptData", ReceiptStore.file(context, receiptPath)?.readBytes()?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
 
     private fun JSONObject.toTransaction() = Transaction(
@@ -176,7 +181,8 @@ object BackupManager {
         originalAmountMinor = if (has("originalAmountMinor")) getLong("originalAmountMinor") else null,
         isTransfer = optBoolean("isTransfer"),
         transferManual = optBoolean("transferManual"),
-        paymentMode = optStringOrNull("paymentMode")?.let { runCatching { com.smartspend.ai.data.PaymentMode.valueOf(it) }.getOrNull() }
+        paymentMode = optStringOrNull("paymentMode")?.let { runCatching { com.smartspend.ai.data.PaymentMode.valueOf(it) }.getOrNull() },
+        accountSuffix = optStringOrNull("accountSuffix")
     )
 
     private fun JSONObject.optStringOrNull(key: String): String? = if (has(key) && !isNull(key)) getString(key) else null
