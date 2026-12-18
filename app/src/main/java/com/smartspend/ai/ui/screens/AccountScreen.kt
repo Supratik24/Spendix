@@ -27,7 +27,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Savings
-import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -59,13 +59,20 @@ fun AccountScreen(
     onRescanSms: () -> Unit = {},
     cycleStartDay: Int = 1,
     onCycleStartDayChanged: (Int) -> Unit = {},
+    onRenameCustomCategory: (String, String) -> Unit = { _, _ -> },
+    onDeleteCustomCategory: (String) -> Unit = {},
+    onRenameTag: (String, String) -> Unit = { _, _ -> },
+    onDeleteTag: (String) -> Unit = {},
+    onTransactionClick: (com.smartspend.ai.data.Transaction) -> Unit = {},
+    includeCreditCardInExpenses: Boolean = false,
+    onIncludeCreditCardChanged: (Boolean) -> Unit = {},
     onBack: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showEditNameDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    var showPreferencesScreen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    var showWeeklySummaryScreen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showPreferencesScreen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var showWeeklySummaryScreen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var showExportDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showAboutScreen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showImportScreen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -144,7 +151,13 @@ fun AccountScreen(
     if (showPreferencesScreen) {
         PreferencesScreen(
             onBack = { showPreferencesScreen = false },
-            onRescanSms = onRescanSms
+            onRescanSms = onRescanSms,
+            onRenameCustomCategory = onRenameCustomCategory,
+            onDeleteCustomCategory = onDeleteCustomCategory,
+            onRenameTag = onRenameTag,
+            onDeleteTag = onDeleteTag,
+            includeCreditCardInExpenses = includeCreditCardInExpenses,
+            onIncludeCreditCardChanged = onIncludeCreditCardChanged
         )
         return
     }
@@ -152,7 +165,8 @@ fun AccountScreen(
     if (showWeeklySummaryScreen) {
         WeeklySummaryScreen(
             transactions = transactions,
-            onBack = { showWeeklySummaryScreen = false }
+            onBack = { showWeeklySummaryScreen = false },
+            onTransactionClick = onTransactionClick
         )
         return
     }
@@ -455,7 +469,7 @@ fun AccountScreen(
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
                     AccountMenuRow(
-                        icon = Icons.Rounded.EventNote, iconTint = MaterialTheme.colorScheme.primary, text = tr("Bill & subscription reminders"),
+                        icon = Icons.AutoMirrored.Rounded.EventNote, iconTint = MaterialTheme.colorScheme.primary, text = tr("Bill & subscription reminders"),
                         trailing = { Switch(checked = billRemindersEnabled, onCheckedChange = { billRemindersEnabled = it; prefs.edit().putBoolean("enable_bill_reminders", it).apply() }) },
                         onClick = { billRemindersEnabled = !billRemindersEnabled; prefs.edit().putBoolean("enable_bill_reminders", billRemindersEnabled).apply() }
                     )
