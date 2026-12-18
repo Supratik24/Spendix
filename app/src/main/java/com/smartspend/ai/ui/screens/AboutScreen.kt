@@ -49,11 +49,11 @@ fun AboutScreen(
                 .fillMaxSize()
         ) {
             AboutRow(
-                title = tr("Website"),
+                title = tr("Source & Releases"),
                 icon = Icons.Rounded.Language,
                 onClick = {
-                    dialogTitle = tr("Website")
-                    dialogText = tr("Visit our official website for the latest updates, features, and community guides on how to make the most of Spendix.\n\nhttps://www.spendix.app")
+                    dialogTitle = tr("Source & Releases")
+                    dialogText = tr("Spendix is open source. View the source code, release notes, and documentation on GitHub:\n\nhttps://github.com/Supratik24/Spendix")
                 }
             )
             
@@ -62,7 +62,7 @@ fun AboutScreen(
                 icon = Icons.Rounded.Gavel,
                 onClick = {
                     dialogTitle = tr("Terms of Use")
-                    dialogText = tr("1. ACCEPTANCE OF TERMS\nBy accessing and using Spendix, you accept and agree to be bound by the terms and provision of this agreement.\n\n2. PRIVACY AND DATA SECURITY\nYour use of Spendix is subject to our Privacy Policy. We do not transmit your SMS data to external servers.\n\n3. USER RESPONSIBILITIES\nYou are responsible for maintaining the confidentiality of your account information.")
+                    dialogText = tr("1. ACCEPTANCE OF TERMS\nBy using Spendix, you agree to these terms.\n\n2. PRIVACY AND LOCAL PROCESSING\nYour SMS messages and transaction history are stored locally on your device. If you optionally enable AI Q&A with your own Claude API key, only aggregated summaries and your question are sent.\n\n3. ACCURACY\nParsed SMS balances, splits, and analytics are informational aids; always verify important financial decisions with your bank statements.")
                 }
             )
             
@@ -71,23 +71,23 @@ fun AboutScreen(
                 icon = Icons.Rounded.Security,
                 onClick = {
                     dialogTitle = tr("Privacy Policy")
-                    dialogText = tr("1. INFORMATION WE COLLECT\nSpendix operates locally on your device. We use an on-device AI engine to parse transactional SMS messages. We do not collect, store, or transmit your financial data to our servers.\n\n2. HOW WE USE YOUR INFORMATION\nThe parsed information is used exclusively to display your expenses, generate summaries, and provide insights within the app.\n\n3. DATA SECURITY\nAll data is stored securely in your device's protected storage.")
+                    dialogText = tr("1. ON-DEVICE DATA STORAGE\nSpendix parses transactional SMS and bank statements directly on your phone and saves records in your local database.\n\n2. OPTIONAL CLOUD AI\nBy default no financial data leaves your device. If you manually add a Claude API key in Settings, only your question and compact monthly totals are sent to Anthropic when you ask a question.\n\n3. YOUR CONTROL\nYou can export, back up, restore, or clear all data anytime from Account Settings.")
                 }
             )
             
             AboutRow(
-                title = tr("Grievance Redressal Policy"),
+                title = tr("Support & Issue Reporting"),
                 icon = Icons.Rounded.Policy,
                 onClick = {
-                    dialogTitle = tr("Grievance Redressal Policy")
-                    dialogText = tr("If you have any complaints, disputes, or issues with our app, please contact our Grievance Officer.\n\nEmail: grievances@spendix.app\nResponse Time: We aim to acknowledge all complaints within 48 hours and resolve them within 14 business days.")
+                    dialogTitle = tr("Support & Issue Reporting")
+                    dialogText = tr("Found a bug, missing bank SMS format, or translation issue? Open an issue on our GitHub repository so it can be tracked transparently:\n\nhttps://github.com/Supratik24/Spendix/issues")
                 }
             )
             
             Spacer(modifier = Modifier.weight(1f))
             
             Text(
-                text = tr("Spendix v1.0.0"),
+                text = tr("Spendix v%1\$s", com.smartspend.ai.BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 32.dp)
