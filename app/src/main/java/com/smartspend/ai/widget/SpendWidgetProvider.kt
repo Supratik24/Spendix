@@ -105,6 +105,7 @@ class SpendWidgetProvider : AppWidgetProvider() {
             val zone = ZoneId.systemDefault()
             val today = LocalDate.now(zone)
             com.smartspend.ai.domain.BillingCycle.load(context)
+            com.smartspend.ai.domain.ExpensePolicy.load(context)
             val month = com.smartspend.ai.domain.BillingCycle.current()
             val db = SmartSpendDatabase.get(context)
             val all = db.transactions().getAll()
