@@ -157,8 +157,9 @@ class FinancialSmsParserTest {
         requireNotNull(parsed)
         assertEquals(64_900L, parsed.amountPaise)
         assertEquals(TransactionType.DEBIT, parsed.type)
-        assertEquals(Category.ENTERTAINMENT, parsed.category)
+        assertEquals(Category.SUBSCRIPTIONS, parsed.category)
         assertEquals("Netflix", parsed.merchant)
+        assertEquals("9999", parsed.accountSuffix)
     }
 
     @Test fun `Credit Card bill payment received is Credit`() {
@@ -180,5 +181,198 @@ class FinancialSmsParserTest {
         val t1 = FinancialSmsParser.parse("BANK", "Rs. 100 spent at Swiggy", 1000L)
         val t2 = FinancialSmsParser.parse("BANK", "Rs. 100 spent at Swiggy", 1500L)
         assertEquals(t1?.fingerprint, t2?.fingerprint)
+    }
+
+    @Test fun `Extracts delayed SMS body date and account suffix`() {
+        val zone = java.time.ZoneId.systemDefault()
+        val received = java.time.LocalDate.of(2026, 8, 27).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val parsed = FinancialSmsParser.parse(
+            "VK-HDFCBK",
+            "INR 450.00 debited from HDFC Bank A/C **1234 on 25-AUG-26 to VPA swiggy@icici (UPI Ref No 423512345678).",
+            received
+        )
+        requireNotNull(parsed)
+        assertEquals("1234", parsed.accountSuffix)
+        val txnDate = java.time.Instant.ofEpochMilli(parsed.occurredAt).atZone(zone).toLocalDate()
+        assertEquals(java.time.LocalDate.of(2026, 8, 25), txnDate)
+    }
+
+    @Test fun `ICICI credit card has been used alert parses and categorizes`() {
+        val parsed = FinancialSmsParser.parse(
+            "VM-ICICIB",
+            "ICICI Bank Credit Card XX1234 has been used for a transaction of INR 1,499.00 on 25-Aug-26 at AMAZON INDIA. Avl Lmt: INR 45,000.",
+            1_000L
+        )
+        requireNotNull(parsed)
+        assertEquals(149_900L, parsed.amountPaise)
+        assertEquals(TransactionType.DEBIT, parsed.type)
+        assertEquals(true, parsed.isCreditCard)
+        assertEquals("Amazon", parsed.merchant)
+        assertEquals(Category.SHOPPING, parsed.category)
+    }
+
+    @Test fun `RuPay credit card via UPI does not misclassify unknown merchant as transfer`() {
+        val parsed = FinancialSmsParser.parse(
+            "AD-HDFCBK",
+            "INR 350.00 spent on HDFC Bank Credit Card XX4455 via UPI at Local Kirana Shop on 25-AUG-26. Avl Limit: Rs 80,000",
+            1_000L
+        )
+        requireNotNull(parsed)
+        assertEquals(true, parsed.isCreditCard)
+        assertEquals(Category.GROCERIES, parsed.category)
+
+        val unknownMerchant = FinancialSmsParser.parse(
+            "AD-HDFCBK",
+            "INR 220.00 spent on HDFC Bank Credit Card XX4455 via UPI at Shree Ganesh on 25-AUG-26. Avl Limit: Rs 80,000",
+            1_000L
+        )
+        requireNotNull(unknownMerchant)
+        assertEquals(true, unknownMerchant.isCreditCard)
+        assertEquals(Category.OTHER, unknownMerchant.category)
+    }
+
+    @Test fun `Axis multiline ICICI on-merchant no-verb card alerts and SBI trxn parse with merchant`() {
+        val axis = FinancialSmsParser.parse(
+            "AX-AXISBK",
+            "Spent INR 450\nAxis Bank Card no. XX1234\n25-08-26 14:22:10\nZOMATO\nAvl Limit: INR 45,000",
+            1_000L
+        )
+        requireNotNull(axis)
+        assertEquals(true, axis.isCreditCard)
+        assertEquals("Zomato", axis.merchant)
+        assertEquals(Category.FOOD, axis.category)
+
+        val iciciOn = FinancialSmsParser.parse(
+            "VM-ICICIB",
+            "INR 450.00 spent using ICICI Bank Card XX1234 on 25-Aug-26 on SWIGGY. Avl Limit: INR 45,000.00",
+            1_000L
+        )
+        requireNotNull(iciciOn)
+        assertEquals(true, iciciOn.isCreditCard)
+        assertEquals("Swiggy", iciciOn.merchant)
+        assertEquals(Category.FOOD, iciciOn.category)
+
+        val rupeeSymbol = FinancialSmsParser.parse(
+            "AD-HDFCBK",
+            "₹499.00 spent on your HDFC Bank Credit Card **1234 at NETFLIX on 25-AUG-26. Avl Lmt: ₹50,000",
+            1_000L
+        )
+        requireNotNull(rupeeSymbol)
+        assertEquals(49_900L, rupeeSymbol.amountPaise)
+        assertEquals(true, rupeeSymbol.isCreditCard)
+        assertEquals("Netflix", rupeeSymbol.merchant)
+        assertEquals(Category.SUBSCRIPTIONS, rupeeSymbol.category)
+
+        val sbiTrxn = FinancialSmsParser.parse(
+            "SBICRD",
+            "Trxn of INR 750.00 done on SBI Credit Card XX1234 at UBER INDIA on 25-Aug-26",
+            1_000L
+        )
+        requireNotNull(sbiTrxn)
+        assertEquals(true, sbiTrxn.isCreditCard)
+        assertEquals("Uber", sbiTrxn.merchant)
+        assertEquals(Category.TRAVEL, sbiTrxn.category)
+
+        val idfcExecutedSi = FinancialSmsParser.parse(
+            "AD-IDFCFB",
+            "INR 2399.00 debited on your IDFC FIRST Bank Credit Card 1171 for Anthropic (SiHub ID Yn7Lc20BDC). Manage SI- https://idfcfr.in/IDFCFB/hdFQdR",
+            1_000L
+        )
+        requireNotNull(idfcExecutedSi)
+        assertEquals(239_900L, idfcExecutedSi.amountPaise)
+        assertEquals(TransactionType.DEBIT, idfcExecutedSi.type)
+        assertEquals(true, idfcExecutedSi.isCreditCard)
+        assertEquals("1171", idfcExecutedSi.accountSuffix)
+        assertEquals("Anthropic", idfcExecutedSi.merchant)
+        assertEquals(Category.SUBSCRIPTIONS, idfcExecutedSi.category)
+
+        // Cancelled / failed / promo / verb-less card alerts must NEVER count as transactions
+        assertNull(FinancialSmsParser.parse(
+            "AD-IDFCFB",
+            "Your SiHub ID Yn7Lc20BDC of INR 2399.00 for Anthropic on your IDFC FIRST Bank Credit Card 1171 is cancelled. Manage SI- https://idfcfr.in/IDFCFB/hdFQdR",
+            1_000L
+        ))
+        assertNull(FinancialSmsParser.parse(
+            "AD-HDFCBK",
+            "Transaction declined: INR 1,500.00 on your HDFC Credit Card XX1234 at AMAZON due to limit.",
+            1_000L
+        ))
+        assertNull(FinancialSmsParser.parse("AD-HDFCBK", "Spend Rs 5,000 on your HDFC Credit Card XX1234 to win a voucher", 1_000L))
+        assertNull(FinancialSmsParser.parse("AD-HDFCBK", "Annual fee of Rs 500 waived on your HDFC Credit Card ending 1234", 1_000L))
+
+        // Actual refund for a cancelled order MUST still parse as a CREDIT refund
+        val refundCancelled = FinancialSmsParser.parse(
+            "AD-IDFCFB",
+            "Refund of Rs. 500.00 for your cancelled order has been credited to your Credit Card 1171 from Swiggy.",
+            1_000L
+        )
+        requireNotNull(refundCancelled)
+        assertEquals(TransactionType.CREDIT, refundCancelled.type)
+        assertEquals(Category.REFUND, refundCancelled.category)
+        assertEquals("Swiggy", refundCancelled.merchant)
+    }
+
+    @Test fun `Real IDFC FIRST credit card SMS with Zero Forex Markup, PYU, PNB, Avbl Limit, and space dates`() {
+        val zone = java.time.ZoneId.systemDefault()
+        val dec15 = java.time.LocalDate.of(2026, 12, 15).atTime(18, 29).atZone(zone).toInstant().toEpochMilli()
+
+        val decathlon = FinancialSmsParser.parse(
+            "AD-IDFCFB",
+            "Transaction Successful! INR 348.00 spent on your IDFC FIRST Bank Credit Card ending XX1171 at DECATHLON SPORTS INDIA on 15 DEC 2026 at 09:40 AM. Avbl Limit: INR 14150.82. If not done by you, call 180010888 for dispute or to block your card SMS CCBLOCK 1171 to 5676732. Enjoy Zero Forex Markup on all international transactions.",
+            dec15
+        )
+        requireNotNull(decathlon)
+        assertEquals(34_800L, decathlon.amountPaise)
+        assertEquals(TransactionType.DEBIT, decathlon.type)
+        assertEquals(true, decathlon.isCreditCard)
+        assertEquals("1171", decathlon.accountSuffix)
+        assertEquals("Decathlon", decathlon.merchant)
+        assertEquals(Category.SHOPPING, decathlon.category)
+        val dt1 = java.time.Instant.ofEpochMilli(decathlon.occurredAt).atZone(zone)
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 15, 9, 40), dt1.toLocalDateTime())
+
+        val myntra = FinancialSmsParser.parse(
+            "AD-IDFCFB",
+            "Happy Shopping! INR 325.00 spent on your IDFC FIRST Bank Credit Card ending XX1171 at PYU*MYNTRA DESIGNS PRI on 10 DEC 2026 at 10:34 AM. Avbl Limit: INR 14787.76. If not done by you, call 180010888 for dispute or to block your card SMS CCBLOCK 1171 to 5676732. Enjoy Zero Forex Markup on all international transactions.",
+            dec15
+        )
+        requireNotNull(myntra)
+        assertEquals(32_500L, myntra.amountPaise)
+        assertEquals(true, myntra.isCreditCard)
+        assertEquals("1171", myntra.accountSuffix)
+        assertEquals("Myntra", myntra.merchant)
+        assertEquals(Category.SHOPPING, myntra.category)
+
+        val irctc = FinancialSmsParser.parse(
+            "AD-IDFCFB",
+            "Safe Travels! INR 4259.45 spent on your IDFC FIRST Bank Credit Card ending XX1171 at PNB*IRCTC Ticketing on 03 DEC 2026 at 10:23 AM. Avbl Limit: INR 10650.09. If not done by you, call 180010888 for dispute or to block your card SMS CCBLOCK 1171 to 5676732. Enjoy Zero Forex Markup on all international transactions.",
+            dec15
+        )
+        requireNotNull(irctc)
+        assertEquals(425_945L, irctc.amountPaise)
+        assertEquals(true, irctc.isCreditCard)
+        assertEquals("1171", irctc.accountSuffix)
+        assertEquals("IRCTC", irctc.merchant)
+        assertEquals(Category.TRAVEL, irctc.category)
+
+        val sep27 = java.time.LocalDate.of(2026, 9, 27).atTime(21, 20).atZone(zone).toInstant().toEpochMilli()
+        val bigMarket = FinancialSmsParser.parse(
+            "AD-IDFCFB",
+            "All Stocked Up! INR 100.00 spent on your IDFC FIRST Bank Credit Card ending XX0830 at THE BIG MARKET COUNTER5 on 27 SEP 2026 at 09:19 PM Avbl Limit: INR 12667.45 If not done by you, call 180010888 for dispute or to block your card SMS CCBLOCK 0830 to 5676732",
+            sep27
+        )
+        requireNotNull(bigMarket)
+        assertEquals(10_000L, bigMarket.amountPaise)
+        assertEquals(true, bigMarket.isCreditCard)
+        assertEquals("0830", bigMarket.accountSuffix)
+        assertEquals("The Big Market Counter5", bigMarket.merchant)
+        assertEquals(Category.GROCERIES, bigMarket.category)
+
+        // Pure promo with Zero Forex Markup (no spend verb) must still be ignored
+        assertNull(FinancialSmsParser.parse(
+            "AD-IDFCFB",
+            "Get your IDFC FIRST Credit Card! Enjoy Zero Forex Markup on all international transactions!",
+            dec15
+        ))
     }
 }
