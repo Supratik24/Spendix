@@ -25,7 +25,10 @@ class TransfersTest {
         rawBody = body, isCreditCard = card, refId = ref
     )
 
-    @After fun resetCycle() = BillingCycle.setForTest(1)
+    @After fun resetPolicyAndCycle() {
+        BillingCycle.setForTest(1)
+        ExpensePolicy.setForTest(false)
+    }
 
     @Test fun paymentModeIsInferredFromSms() {
         assertEquals(PaymentMode.UPI, PaymentModes.infer(sms(TransactionType.DEBIT, 100, "Rs 100 debited from A/c XX1234 to VPA swiggy@icici UPI Ref 1234")))
@@ -39,8 +42,40 @@ class TransfersTest {
         val billPaid = sms(TransactionType.DEBIT, 15000, "Rs 15000 debited from A/c XX1234 towards payment of your ICICI Bank Credit Card bill", hour = 11)
         val billAck = sms(TransactionType.CREDIT, 15000, "Payment of Rs 15,000 received towards your ICICI Bank Credit Card XX4444", sender = "AD-ICICIB", card = true, hour = 12)
         val food = sms(TransactionType.DEBIT, 300, "Rs 300 debited from A/c XX1234 to VPA zomato@hdfc", hour = 13)
-        val found = TransferDetector.detect(listOf(atm, billPaid, billAck, food))
-        assertEquals(setOf(atm.id, billPaid.id, billAck.id), found)
+        val cardSpend = sms(TransactionType.DEBIT, 649, "Paid INR 649.00 on Credit Card ending 9999 for Netflix subscription", card = true, hour = 14)
+        val cardSpend2 = sms(TransactionType.DEBIT, 1200, "Payment of Rs 1200 done on your HDFC Bank Credit Card ending 5678 at SWIGGY", card = true, hour = 15)
+
+        val foundWithCardExpenses = TransferDetector.detect(listOf(atm, billPaid, billAck, food, cardSpend, cardSpend2), includeCardSpendsInExpenses = true)
+        assertEquals(setOf(atm.id, billPaid.id, billAck.id), foundWithCardExpenses)
+
+        val foundBankOnly = TransferDetector.detect(listOf(atm, billPaid, billAck, food, cardSpend, cardSpend2), includeCardSpendsInExpenses = false)
+        assertEquals(setOf(atm.id, billAck.id), foundBankOnly)
+    }
+
+    @Test fun creditCardExcludedFromExpensesByDefaultButIncludedInListAndAccounts() {
+        val month = YearMonth.of(2026, 12)
+        val bankFood = sms(TransactionType.DEBIT, 300, "Rs 300 debited from A/c XX1234 to VPA zomato@hdfc", merchant = "Zomato", card = false)
+            .copy(category = Category.FOOD)
+        val cardShop = sms(TransactionType.DEBIT, 1250, "Rs 1250 spent on HDFC Credit Card XX5678 at AMAZON", merchant = "Amazon", card = true)
+            .copy(category = Category.SHOPPING)
+        val salary = sms(TransactionType.CREDIT, 50000, "Salary of Rs 50000 credited to A/c XX1234", card = false)
+
+        ExpensePolicy.setForTest(false)
+        val bankOnly = SpendUiState(transactions = listOf(bankFood, cardShop, salary), selectedMonth = month, includeCreditCardInExpenses = false)
+        assertEquals(3, bankOnly.filteredTransactions.size)
+        assertEquals(30_000L, bankOnly.spentPaise)
+        assertEquals(125_000L, bankOnly.creditCardSpentPaise)
+        assertEquals(listOf(Category.FOOD to 30_000L), bankOnly.spendingByCategory)
+        assertEquals(listOf(Category.SHOPPING to 125_000L), bankOnly.cardSpendingByCategory)
+        assertEquals(listOf(Category.SHOPPING to 125_000L, Category.FOOD to 30_000L), bankOnly.combinedSpendingByCategory)
+        assertEquals(155_000L, bankOnly.combinedCategorizedSpend)
+        val accounts = AccountsAnalyzer.summarize(listOf(bankFood, cardShop))
+        assertEquals(125_000L, accounts.first { it.isCard }.spentPaise)
+
+        ExpensePolicy.setForTest(true)
+        val withCard = bankOnly.copy(includeCreditCardInExpenses = true)
+        assertEquals(155_000L, withCard.spentPaise)
+        assertEquals(listOf(Category.SHOPPING to 125_000L, Category.FOOD to 30_000L), withCard.spendingByCategory)
     }
 
     @Test fun matchingDebitAndCreditBetweenOwnAccountsAreTransfers() {
