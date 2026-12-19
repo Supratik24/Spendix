@@ -24,6 +24,13 @@ class CategorizerTest {
         cases.forEach { (merchant, want) -> assertEquals(merchant, want, debit(merchant)) }
     }
 
+    @Test fun handlesPosPrefixesAndCardUpiContext() {
+        assertEquals(FOOD, debit("POSZOMATO", "Rs 400 spent on HDFC Credit Card XX1234"))
+        assertEquals(FOOD, debit("VPS*SWIGGY", "ICICI Credit Card XX1234 used for Rs 350. Info: VPS*SWIGGY"))
+        assertEquals(GROCERIES, debit("UPIBLINKIT", "Rs 199 spent on Credit Card XX1234 via UPI"))
+        assertEquals(OTHER, debit("Shree Sai", "Rs 250 spent on SBI Credit Card XX1234 via UPI"))
+    }
+
     @Test fun wholeWordsOnly() {
         // "ola" must not be found inside "cola", nor "lab" inside "label"
         assertEquals(OTHER, Categorizer.classify("Coca Cola Label Co", "Rs 120 spent on card XX1234", TransactionType.DEBIT))
