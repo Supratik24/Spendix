@@ -66,6 +66,7 @@ class MonthlyReportWorker(private val appContext: Context, params: WorkerParamet
     override suspend fun doWork(): Result {
         com.smartspend.ai.i18n.L10n.init(appContext)
         BillingCycle.load(appContext)
+        com.smartspend.ai.domain.ExpensePolicy.load(appContext)
         val prefs = appContext.getSharedPreferences("spendix_prefs", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("enable_notifications", true)) return Result.success()
         val finished = BillingCycle.cycleOf(LocalDate.now()).minusMonths(1)
