@@ -46,6 +46,7 @@ object Alerts {
         if (!prefs.getBoolean("enable_budget_alerts", true)) return
         val repo = TransactionRepository.from(context)
         com.smartspend.ai.domain.BillingCycle.load(context)
+        com.smartspend.ai.domain.ExpensePolicy.load(context)
         val month = com.smartspend.ai.domain.BillingCycle.current()
         val all = repo.getAll()
         val statuses = BudgetMath.statuses(repo.planning.getBudgets(), all, month)
@@ -88,9 +89,14 @@ object Alerts {
             if (prefs.getBoolean(key, false)) return@forEach
             prefs.edit().putBoolean(key, true).apply()
             val days = ((bill.dueDate - now) / DAY).toInt()
+            val title = when {
+                days <= 0 -> tr("%1\$s bill due today", bill.cardLabel)
+                days == 1 -> tr("%1\$s bill due in 1 day", bill.cardLabel)
+                else -> tr("%1\$s bill due in %2\$s days", bill.cardLabel, days)
+            }
             notify(
                 context, BILL_CHANNEL, tr("Bill reminders"), key.hashCode(),
-                tr("%1\$s bill due %2\$s", bill.cardLabel, if (days <= 0) "today" else "in $days day${if (days > 1) "s" else ""}"),
+                title,
                 tr("Amount due ₹%1\$s", formatMoney(bill.amountDuePaise)) + (bill.minDuePaise?.let { tr(" · minimum ₹%1\$s", formatMoney(it)) } ?: "")
             )
         }
@@ -167,6 +173,7 @@ class DailyReminderWorker(private val appContext: Context, params: WorkerParamet
     override suspend fun doWork(): Result = try {
         com.smartspend.ai.i18n.L10n.init(appContext)
         com.smartspend.ai.domain.BillingCycle.load(appContext)
+        com.smartspend.ai.domain.ExpensePolicy.load(appContext)
         ScheduledRunner.run(appContext)
         Alerts.checkBudgets(appContext)
         Alerts.checkBills(appContext)
